@@ -15,10 +15,12 @@ import type { Block, CalloutVariant, Inline, RichText } from '@/catalog/types';
 import { t } from '@/i18n/fa';
 import { faDigits } from '@/lib/format';
 import { containerDirection, detectDirection, keepTermsTogether, textDirection, type Direction } from '@/ui/bidi';
+import { alpha } from '@/ui/color';
 import { AppText } from '@/ui/components/AppText';
 import { Icon, type IconName } from '@/ui/components/Icon';
+import { Ornament } from '@/ui/components/Layout';
 import { InteractiveFigure } from '@/ui/rich/InteractiveFigure';
-import { useTheme, type ColorName, type Theme, type TypeVariant } from '@/ui/theme';
+import { smooth, useTheme, type ColorName, type FontWeight, type Theme, type TypeVariant } from '@/ui/theme';
 
 export interface RichContentProps {
   blocks: RichText;
@@ -34,12 +36,14 @@ interface Ctx {
   theme: Theme;
   /** Direction of the enclosing list, quote or callout; its paragraphs follow it. */
   dir?: Direction;
+  /** The color of the enclosing callout: list markers inside it take it. */
+  accent?: string;
 }
 
 export const RichContent = memo(function RichContent({ blocks, scale = 1, compact = false }: RichContentProps) {
   const theme = useTheme();
   const ctx: Ctx = { scale, compact, theme };
-  return <View style={{ gap: (compact ? 8 : 14) * scale }}>{renderBlocks(blocks, ctx)}</View>;
+  return <View style={{ gap: (compact ? 8 : 16) * scale }}>{renderBlocks(blocks, ctx)}</View>;
 });
 
 function renderBlocks(blocks: Block[], ctx: Ctx) {
@@ -89,15 +93,43 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
 
   switch (block.type) {
     case 'heading': {
-      const variant: TypeVariant = compact ? 'title' : block.level === 1 ? 'headline' : block.level === 2 ? 'title' : 'body';
+      if (compact) {
+        return <Inlines content={block.content} variant="title" weight="bold" scale={scale} dir={ctx.dir} accessibilityRole="header" />;
+      }
+      if (block.level === 1) {
+        return (
+          <Inlines
+            content={block.content}
+            variant="headline"
+            weight="extrabold"
+            scale={scale}
+            dir={ctx.dir}
+            style={{ marginTop: 10 * scale }}
+            accessibilityRole="header"
+          />
+        );
+      }
+      if (block.level === 2) {
+        // A section of the lesson: opened by the leaf mark and set apart from what came before.
+        const dir = ctx.dir ?? detectDirection(inlineText(block.content));
+        return (
+          <View style={[containerDirection(dir), styles.section, { marginTop: 14 * scale, gap: 10 * scale }]}>
+            <View style={[styles.leaf, { backgroundColor: theme.colors.primary, marginTop: 10 * scale }]} />
+            <View style={styles.flex}>
+              <Inlines content={block.content} variant="title" weight="extrabold" scale={scale * 1.08} dir={dir} accessibilityRole="header" />
+            </View>
+          </View>
+        );
+      }
       return (
         <Inlines
           content={block.content}
-          variant={variant}
+          variant={block.level === 3 ? 'reading' : 'body'}
           weight="bold"
+          color={block.level === 3 ? 'primaryStrong' : 'textMuted'}
           scale={scale}
           dir={ctx.dir}
-          style={!compact && block.level <= 2 ? { marginTop: 6 * scale } : undefined}
+          style={{ marginTop: 4 * scale }}
           accessibilityRole="header"
         />
       );
@@ -108,18 +140,24 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
 
     case 'list': {
       const dir = detectDirection(blocksText([block]), ctx.dir);
+      const line = theme.type[body].lineHeight * scale;
+      const accent = ctx.accent ?? theme.colors.primary;
       return (
-        <View style={[containerDirection(dir), { gap: 6 * scale }]}>
+        <View style={[containerDirection(dir), { gap: 7 * scale }]}>
           {block.items.map((item, i) => (
-            <View key={i} style={styles.listItem}>
-              <AppText
-                variant={body}
-                scale={scale}
-                weight={block.ordered ? 'bold' : 'regular'}
-                color="primary"
-                style={[styles.marker, textDirection(dir)]}>
-                {block.ordered ? `${dir === 'rtl' ? faDigits(block.start + i) : block.start + i}.` : '•'}
-              </AppText>
+            <View key={i} style={[styles.listItem, { gap: 10 * scale }]}>
+              {/* As tall as one line of text, so the marker sits beside the first line. */}
+              <View style={[styles.marker, { height: line, minWidth: (block.ordered ? 24 : 12) * scale }]}>
+                {block.ordered ? (
+                  <View style={[styles.number, { minWidth: 24 * scale, height: 24 * scale, borderRadius: 12 * scale, backgroundColor: alpha(accent, 0.14) }]}>
+                    <AppText variant="caption" weight="bold" scale={scale} style={{ color: accent }}>
+                      {dir === 'rtl' ? faDigits(block.start + i) : block.start + i}
+                    </AppText>
+                  </View>
+                ) : (
+                  <View style={[styles.bullet, { width: 7 * scale, height: 7 * scale, backgroundColor: accent }]} />
+                )}
+              </View>
               <View style={[styles.flex, { gap: 6 * scale }]}>{renderBlocks(item, { ...ctx, dir })}</View>
             </View>
           ))}
@@ -134,7 +172,13 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
           style={[
             containerDirection(dir),
             styles.quote,
-            { borderStartColor: theme.colors.border, gap: 8 * scale },
+            smooth,
+            {
+              borderStartColor: theme.colors.accentBright,
+              backgroundColor: theme.colors.surfaceMuted,
+              borderRadius: theme.radius.sm,
+              gap: 8 * scale,
+            },
           ]}>
           {renderBlocks(block.children, { ...ctx, compact: true, dir })}
         </View>
@@ -143,28 +187,40 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
 
     case 'callout': {
       const c = CALLOUTS[block.variant];
-      // A lecture box keeps its "جزوه" mark even when it has its own title.
-      const title =
-        block.title === undefined
-          ? t.callout[block.variant]
-          : block.variant === 'lecture'
-            ? `${t.common.lecture} · ${block.title}`
-            : block.title;
+      const title = block.title ?? t.callout[block.variant];
       const dir = detectDirection(`${title} ${blocksText(block.children)}`, ctx.dir);
+      const fg = theme.colors[c.fg];
       return (
         <View
           style={[
             containerDirection(dir),
             styles.callout,
-            { backgroundColor: theme.colors[c.bg], borderRadius: theme.radius.md, gap: 6 * scale },
+            smooth,
+            {
+              backgroundColor: theme.colors[c.bg],
+              borderColor: alpha(fg, theme.dark ? 0.28 : 0.16),
+              borderStartColor: fg,
+              borderRadius: theme.radius.md,
+              gap: 8 * scale,
+            },
           ]}>
           <View style={styles.calloutTitle}>
-            <Icon name={c.icon} size={18 * scale} color={c.fg} />
+            <View style={[styles.calloutIcon, { width: 26 * scale, height: 26 * scale, backgroundColor: alpha(fg, 0.16) }]}>
+              <Icon name={c.icon} size={15 * scale} color={c.fg} />
+            </View>
             <AppText variant="label" weight="bold" color={c.fg} scale={scale} style={[styles.flex, textDirection(dir)]}>
               {title}
             </AppText>
+            {/* A lecture box keeps its "جزوه" mark even when it has its own title. */}
+            {block.variant === 'lecture' && block.title !== undefined ? (
+              <View style={[styles.calloutTag, { backgroundColor: alpha(fg, 0.14) }]}>
+                <AppText variant="caption" weight="semibold" color={c.fg}>
+                  {t.common.lecture}
+                </AppText>
+              </View>
+            ) : null}
           </View>
-          {renderBlocks(block.children, { ...ctx, compact: true, dir })}
+          {renderBlocks(block.children, { ...ctx, compact: true, dir, accent: fg })}
         </View>
       );
     }
@@ -177,9 +233,13 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={[containerDirection('ltr'), { backgroundColor: theme.colors.codeBackground, borderRadius: theme.radius.sm }]}
+          style={[containerDirection('ltr'), smooth, { backgroundColor: theme.colors.codeBackground, borderRadius: theme.radius.md }]}
           contentContainerStyle={styles.code}>
-          <Text style={[styles.mono, { color: theme.colors.text, fontSize: 14.5 * scale, lineHeight: 24 * scale }]}>
+          <Text
+            style={[
+              styles.mono,
+              { color: theme.colors.text, fontSize: (theme.type.label.fontSize + 0.5) * scale, lineHeight: (theme.type.label.lineHeight + 2) * scale },
+            ]}>
             {block.text}
           </Text>
         </ScrollView>
@@ -189,7 +249,7 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
       return <Table block={block} ctx={ctx} />;
 
     case 'divider':
-      return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.colors.border, marginVertical: 6 }} />;
+      return <Ornament />;
   }
 }
 
@@ -197,6 +257,7 @@ function Inlines({
   content,
   variant,
   weight = 'regular',
+  color,
   scale,
   style,
   accessibilityRole,
@@ -204,7 +265,8 @@ function Inlines({
 }: {
   content: Inline[];
   variant: TypeVariant;
-  weight?: 'regular' | 'bold';
+  weight?: FontWeight;
+  color?: ColorName;
   scale: number;
   style?: TextStyle;
   accessibilityRole?: 'header';
@@ -218,6 +280,7 @@ function Inlines({
       <AppText
         variant={variant}
         weight={weight}
+        color={color}
         scale={scale}
         accessibilityRole={accessibilityRole}
         selectable
@@ -227,7 +290,7 @@ function Inlines({
             key={i}
             onPress={run.href ? () => void Linking.openURL(run.href!) : undefined}
             style={[
-              run.bold && { fontFamily: theme.fonts.bold },
+              run.bold && { fontFamily: weight === 'regular' ? theme.fonts.bold : theme.fonts.extrabold },
               run.italic && styles.italic,
               run.strike && styles.strike,
               run.code && [styles.mono, { backgroundColor: theme.colors.codeBackground, fontSize: theme.type[variant].fontSize * scale * 0.9 }],
@@ -248,24 +311,33 @@ function ContentImage({ block, compact }: { block: Extract<Block, { type: 'image
   // In lessons a numbered figure is interactive; on cards its numbers are the question.
   const figure = compact ? undefined : catalog.figure(block.asset);
   if (figure) return <InteractiveFigure block={block} figure={figure} />;
+  const ratio = block.width / block.height;
+  // A picture stops growing at this height; in a wide column it then sits in the middle, at its own width.
+  const tallest = compact ? 280 : 520;
   return (
     <Pressable
       accessibilityRole="imagebutton"
       accessibilityLabel={block.alt || undefined}
       onPress={() => router.push({ pathname: '/image-viewer', params: { asset: block.asset, caption: block.alt } })}
       style={({ pressed }) => [styles.figure, { opacity: pressed ? 0.85 : 1 }]}>
-      <Image
-        source={source}
-        contentFit="contain"
-        transition={150}
-        style={{
-          width: '100%',
-          aspectRatio: block.width / block.height,
-          maxHeight: compact ? 280 : 520,
-          borderRadius: theme.radius.md,
-          backgroundColor: theme.colors.surfaceMuted,
-        }}
-      />
+      <View style={[styles.picture, { maxWidth: tallest * ratio }]}>
+        <Image
+          source={source}
+          contentFit="contain"
+          transition={150}
+          style={{
+            width: '100%',
+            aspectRatio: ratio,
+            borderRadius: theme.radius.md,
+            borderCurve: 'continuous',
+            backgroundColor: theme.colors.surfaceMuted,
+          }}
+        />
+        {/* Says the picture opens full screen. */}
+        <View pointerEvents="none" style={styles.expand}>
+          <Icon name="expand" size={13} tint="#FFFFFF" />
+        </View>
+      </View>
       {block.alt && !compact ? (
         <AppText variant="caption" color="textMuted" align="center" bidi>
           {block.alt}
@@ -285,19 +357,23 @@ function Table({ block, ctx }: { block: Extract<Block, { type: 'table' }>; ctx: 
   const minWidth = (columns <= 2 ? 140 : 96) * scale;
   const width = Math.max(minWidth, Math.floor((available - TABLE_BORDER * 2) / columns));
   const cell = (content: Inline[], key: number, header: boolean) => (
-    <View
-      key={key}
-      style={[styles.cell, { width, borderColor: theme.colors.border }, header && { backgroundColor: theme.colors.surfaceMuted }]}>
-      <Inlines content={content} variant="label" weight={header ? 'bold' : 'regular'} scale={scale} dir={dir} />
+    <View key={key} style={[styles.cell, { width, borderStartColor: theme.colors.border }, key > 0 && styles.cellDivider]}>
+      <Inlines content={content} variant="label" weight={header ? 'bold' : 'regular'} color={header ? 'primaryStrong' : 'text'} scale={scale} dir={dir} />
     </View>
   );
   return (
     <View onLayout={(e) => setAvailable(e.nativeEvent.layout.width)}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={containerDirection(dir)}>
-        <View style={[styles.table, { borderColor: theme.colors.border, borderRadius: theme.radius.sm }]}>
-          <View style={styles.tableRow}>{block.header.map((c, i) => cell(c, i, true))}</View>
+        <View style={[styles.table, smooth, { borderColor: theme.colors.border, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }]}>
+          <View style={[styles.tableRow, { backgroundColor: theme.colors.primarySoft }]}>{block.header.map((c, i) => cell(c, i, true))}</View>
           {block.rows.map((row, r) => (
-            <View key={r} style={styles.tableRow}>
+            <View
+              key={r}
+              style={[
+                styles.tableRow,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border },
+                r % 2 === 1 && { backgroundColor: theme.colors.surfaceMuted },
+              ]}>
               {row.map((c, i) => cell(c, i, false))}
             </View>
           ))}
@@ -311,17 +387,44 @@ const TABLE_BORDER = 1;
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  listItem: { flexDirection: 'row', gap: 8 },
-  marker: { minWidth: 18 },
-  quote: { borderStartWidth: 3, paddingStart: 12, paddingVertical: 2 },
-  callout: { padding: 12 },
-  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  code: { padding: 12 },
+  section: { flexDirection: 'row', alignItems: 'flex-start' },
+  // A leaf: a square rounded on two opposite corners.
+  leaf: {
+    width: 12,
+    height: 12,
+    borderTopStartRadius: 10,
+    borderBottomEndRadius: 10,
+    borderTopEndRadius: 2,
+    borderBottomStartRadius: 2,
+  },
+  listItem: { flexDirection: 'row' },
+  marker: { alignItems: 'center', justifyContent: 'center' },
+  number: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  bullet: { borderRadius: 4, transform: [{ rotate: '45deg' }], borderTopStartRadius: 1, borderBottomEndRadius: 1 },
+  quote: { borderStartWidth: 3, paddingHorizontal: 14, paddingVertical: 10 },
+  callout: { padding: 14, borderWidth: 1, borderStartWidth: 4 },
+  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  calloutIcon: { borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  calloutTag: { paddingHorizontal: 9, paddingVertical: 1, borderRadius: 999 },
+  code: { padding: 14 },
   mono: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   italic: { fontStyle: 'italic' },
   strike: { textDecorationLine: 'line-through' },
-  figure: { gap: 6 },
+  figure: { gap: 8 },
+  picture: { width: '100%', alignSelf: 'center' },
+  expand: {
+    position: 'absolute',
+    end: 8,
+    bottom: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+  },
   table: { borderWidth: TABLE_BORDER, overflow: 'hidden' },
   tableRow: { flexDirection: 'row' },
-  cell: { paddingHorizontal: 10, paddingVertical: 6, borderWidth: StyleSheet.hairlineWidth },
+  cell: { paddingHorizontal: 12, paddingVertical: 9 },
+  cellDivider: { borderStartWidth: StyleSheet.hairlineWidth },
 });

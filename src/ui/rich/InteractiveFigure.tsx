@@ -18,9 +18,12 @@ import { haptics } from '@/lib/haptics';
 import { containerDirection } from '@/ui/bidi';
 import { AppText } from '@/ui/components/AppText';
 import { Icon } from '@/ui/components/Icon';
-import { useTheme } from '@/ui/theme';
+import { elevation, smooth, useTheme } from '@/ui/theme';
 
 type ImageBlock = Extract<Block, { type: 'image' }>;
+
+/** A figure stops growing at this height; in a wide column it then sits in the middle. */
+const TALLEST = 520;
 
 export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure: FigureLabels }) {
   const theme = useTheme();
@@ -50,12 +53,21 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
   };
 
   const ring = selected && rect ? Math.max(figure.radius * rect.scale + 6, 14) : 0;
+  const ratio = block.width / block.height;
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderRadius: theme.radius.md }]}>
+    <View
+      style={[
+        styles.card,
+        smooth,
+        { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderRadius: theme.radius.lg },
+        elevation(theme, 'sm'),
+      ]}>
       <View style={styles.header}>
-        <Icon name="hand-left-outline" size={18} color="info" />
-        <AppText variant="label" weight="bold" color="info" style={styles.flex}>
+        <View style={[styles.headerIcon, { backgroundColor: theme.colors.accentSoft }]}>
+          <Icon name="finger-print" size={16} color="accent" />
+        </View>
+        <AppText variant="label" weight="bold" color="accent" style={styles.flex}>
           {t.figure.title}
         </AppText>
         <Pressable
@@ -63,9 +75,9 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={t.figure.fullScreen}
-          style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.6 : 1 }]}>
-          <Icon name="expand-outline" size={18} color="textMuted" />
-          <AppText variant="caption" color="textMuted">
+          style={({ pressed }) => [styles.headerButton, { backgroundColor: theme.colors.surfaceMuted, opacity: pressed ? 0.6 : 1 }]}>
+          <Icon name="expand" size={14} color="textMuted" />
+          <AppText variant="caption" weight="medium" color="textMuted">
             {t.figure.fullScreen}
           </AppText>
         </Pressable>
@@ -76,11 +88,13 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
         </AppText>
       ) : null}
 
+      {/* No wider than the picture at its tallest, so taps and the ring are measured on the picture itself. */}
       <Pressable
         onPress={onImagePress}
         accessibilityRole="imagebutton"
         accessibilityLabel={block.alt || t.figure.title}
-        accessibilityHint={t.figure.hint}>
+        accessibilityHint={t.figure.hint}
+        style={[styles.picture, { maxWidth: TALLEST * ratio }]}>
         <View
           onLayout={(e) => {
             const { width, height } = e.nativeEvent.layout;
@@ -92,9 +106,8 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
             transition={150}
             style={{
               width: '100%',
-              aspectRatio: block.width / block.height,
-              maxHeight: 520,
-              borderRadius: theme.radius.sm,
+              aspectRatio: ratio,
+              borderRadius: theme.radius.md,
               backgroundColor: theme.colors.surfaceMuted,
             }}
           />
@@ -110,7 +123,7 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
                     width: ring * 2,
                     height: ring * 2,
                     borderRadius: ring,
-                    borderColor: theme.colors.info,
+                    borderColor: theme.colors.accentBright,
                   },
                 ]}
               />
@@ -121,7 +134,7 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
 
       <View
         accessibilityLiveRegion="polite"
-        style={[styles.answer, { backgroundColor: selected ? theme.colors.infoSoft : theme.colors.surfaceMuted, borderRadius: theme.radius.sm }]}>
+        style={[styles.answer, smooth, { backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surfaceMuted, borderRadius: theme.radius.md }]}>
         {selected ? (
           <>
             <NumberBadge n={selected.n} active />
@@ -183,8 +196,8 @@ export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure
 
 function NumberBadge({ n, active = false, seen = false }: { n: number; active?: boolean; seen?: boolean }) {
   const theme = useTheme();
-  const background = active ? theme.colors.info : seen ? theme.colors.primarySoft : theme.colors.primary;
-  const color = active ? '#fff' : seen ? theme.colors.primary : theme.colors.onPrimary;
+  const background = active ? theme.colors.accentBright : seen ? theme.colors.primarySoft : theme.colors.primary;
+  const color = active ? '#2B2006' : seen ? theme.colors.primary : theme.colors.onPrimary;
   return (
     <View style={[styles.badge, { backgroundColor: background }]}>
       <AppText variant="label" weight="bold" style={{ color }}>
@@ -195,14 +208,16 @@ function NumberBadge({ n, active = false, seen = false }: { n: number; active?: 
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headerButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  card: { borderWidth: 1, padding: 14, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerIcon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  headerButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   flex: { flex: 1 },
-  ring: { position: 'absolute', borderWidth: 3, backgroundColor: 'rgba(58, 115, 168, 0.18)' },
-  answer: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, paddingVertical: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  picture: { width: '100%', alignSelf: 'center' },
+  ring: { position: 'absolute', borderWidth: 3, backgroundColor: 'rgba(227, 174, 74, 0.22)' },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 12, paddingVertical: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  badge: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   list: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 6 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

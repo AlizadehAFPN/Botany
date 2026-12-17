@@ -5,8 +5,14 @@ import { catalog } from '@/catalog/catalog';
 
 import { buildExamItems, examPool } from '../materialize';
 import type { ExamConfig } from '../types';
+import { MIN_WEAKNESS } from '../weakness';
 
 const chapterIds = catalog.allChapterIds();
+/** A chapter with enough cards and questions for a 5-question exam, whatever the content order. */
+const bigChapter = chapterIds.find((id) => {
+  const chapter = catalog.chapter(id)!;
+  return chapter.cardIds.length + chapter.questionIds.length >= 5;
+})!;
 
 function config(overrides: Partial<ExamConfig> = {}): ExamConfig {
   return {
@@ -22,9 +28,10 @@ function config(overrides: Partial<ExamConfig> = {}): ExamConfig {
 
 describe('buildExamItems', () => {
   it('returns the requested number of questions from the chosen chapters', () => {
-    const items = buildExamItems(catalog, config({ count: 5, chapterIds: chapterIds.slice(0, 1) }));
+    expect(bigChapter).toBeDefined();
+    const items = buildExamItems(catalog, config({ count: 5, chapterIds: [bigChapter] }));
     expect(items).toHaveLength(5);
-    expect(items.every((i) => i.chapterId === chapterIds[0])).toBe(true);
+    expect(items.every((i) => i.chapterId === bigChapter)).toBe(true);
   });
 
   it('never repeats a source and never exceeds the pool', () => {
@@ -42,6 +49,32 @@ describe('buildExamItems', () => {
 
   it('is reproducible from its seed', () => {
     expect(buildExamItems(catalog, config())).toEqual(buildExamItems(catalog, config()));
+  });
+
+  it('with a weak focus, mostly asks the weakest questions', () => {
+    const pool = examPool(catalog, config({ sources: { bank: false, cards: true } }));
+    // Ten cards are badly known; every other one is known well (at the lowest weight).
+    const weak = new Set(pool.cards.slice(0, 10).map((c) => c.id));
+    const weaknessOf = (id: string) => (weak.has(id) ? 1 : MIN_WEAKNESS);
+    let hits = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const items = buildExamItems(
+        catalog,
+        config({ sources: { bank: false, cards: true }, focus: 'weak', seed }),
+        weaknessOf,
+      );
+      expect(items).toHaveLength(10);
+      expect(new Set(items.map((i) => i.sourceId)).size).toBe(10);
+      hits += items.filter((i) => weak.has(i.sourceId)).length;
+    }
+    // At random only about 10 in 330 questions would be weak ones; weighted, most are.
+    expect(pool.cards.length).toBeGreaterThan(100);
+    expect(hits / 200).toBeGreaterThan(0.6);
+  });
+
+  it('ignores the weakness of questions in a random exam', () => {
+    const weaknessOf = () => 1;
+    expect(buildExamItems(catalog, config(), weaknessOf)).toEqual(buildExamItems(catalog, config()));
   });
 
   it('only produces choice questions whose correct indexes point at real options', () => {

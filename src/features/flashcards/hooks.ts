@@ -7,8 +7,14 @@ import { queryKeys } from '@/db/queries';
 import { startOfDay } from '@/lib/format';
 import { useSettings } from '@/settings/store';
 
-import { countCards, type CardCounts } from './queue';
-import { loadCardStates, reviewStatsSince } from './storage';
+import { growthCounts, type GrowthCounts } from './growth';
+import { countCards, newCardBudgets, newCardsForToday, type CardCounts } from './queue';
+import { recallEstimate, type RecallEstimate } from './recall';
+import { createFsrsScheduler, type Scheduler } from './scheduler';
+import { loadCardStates, newCardIdsSince, reviewStatsSince } from './storage';
+
+/** The course a card belongs to, or undefined for a card this build does not have. */
+export const courseOfCard = (cardId: string): string | undefined => catalog.card(cardId)?.courseId;
 
 export function useCardStates() {
   const db = useSQLiteContext();
@@ -21,11 +27,39 @@ export function useTodayReviewStats(now: number) {
   return useQuery({ queryKey: queryKeys.reviewStats(since), queryFn: () => reviewStatsSince(db, since) });
 }
 
-/** How many new cards may still be introduced today. */
-export function useNewCardsLeft(now: number): number | undefined {
+/**
+ * How many new cards may still be introduced today, per course: the daily setting applies to
+ * each course on its own, so studying a new course never takes cards from another.
+ */
+export function useNewCardsLeft(now: number): ReadonlyMap<string, number> | undefined {
+  const db = useSQLiteContext();
   const perDay = useSettings((s) => s.newCardsPerDay);
-  const stats = useTodayReviewStats(now);
-  return stats.data ? Math.max(0, perDay - stats.data.newCards) : undefined;
+  const since = startOfDay(now);
+  const introduced = useQuery({ queryKey: queryKeys.newCardsSince(since), queryFn: () => newCardIdsSince(db, since) });
+  return useMemo(
+    () =>
+      introduced.data
+        ? newCardBudgets(
+            catalog.courses.map((c) => c.id),
+            introduced.data,
+            perDay,
+            courseOfCard,
+          )
+        : undefined,
+    [introduced.data, perDay],
+  );
+}
+
+/** How many never-seen cards of these chapters a review would introduce now. */
+export function useNewCardsToday(chapterIds: readonly string[], now: number): number | undefined {
+  const states = useCardStates();
+  const newLeft = useNewCardsLeft(now);
+  const key = chapterIds.join('|');
+  return useMemo(() => {
+    if (!states.data || !newLeft) return undefined;
+    const cardIds = catalog.cardsIn(key ? key.split('|') : []).map((c) => c.id);
+    return newCardsForToday({ cardIds, states: states.data, newLimit: newLeft, courseOf: courseOfCard }).length;
+  }, [states.data, newLeft, key]);
 }
 
 /** Due/new/total card counts for a set of chapters. */
@@ -37,4 +71,32 @@ export function useCardCounts(chapterIds: readonly string[], now: number): CardC
     const ids = catalog.cardsIn(key ? key.split('|') : []).map((c) => c.id);
     return countCards(ids, states.data, now);
   }, [states.data, key, now]);
+}
+
+/** How far the cards of these chapters have grown: never seen, being learned, learned. */
+export function useGrowth(chapterIds: readonly string[]): GrowthCounts | undefined {
+  const states = useCardStates();
+  const key = chapterIds.join('|');
+  return useMemo(() => {
+    if (!states.data) return undefined;
+    const ids = catalog.cardsIn(key ? key.split('|') : []).map((c) => c.id);
+    return growthCounts(ids, states.data);
+  }, [states.data, key]);
+}
+
+/** How much of these chapters' cards the user would remember now (see recall.ts). */
+export function useRecall(chapterIds: readonly string[], now: number): RecallEstimate | undefined {
+  const states = useCardStates();
+  const key = chapterIds.join('|');
+  return useMemo(() => {
+    if (!states.data) return undefined;
+    const ids = catalog.cardsIn(key ? key.split('|') : []).map((c) => c.id);
+    return recallEstimate(ids, states.data, now);
+  }, [states.data, key, now]);
+}
+
+/** The scheduler for reviews, timed for the recall target the user picked in settings. */
+export function useScheduler(): Scheduler {
+  const retention = useSettings((s) => s.desiredRetention);
+  return useMemo(() => createFsrsScheduler({ retention }), [retention]);
 }

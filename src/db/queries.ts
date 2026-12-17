@@ -14,10 +14,12 @@ export const queryKeys = {
   progress: ['progress'] as const,
   cardStates: ['progress', 'card-states'] as const,
   reviewStats: (since: number) => ['progress', 'review-stats', since] as const,
+  newCardsSince: (since: number) => ['progress', 'new-cards', since] as const,
   chapterProgress: ['progress', 'chapter-progress'] as const,
   attempts: ['progress', 'attempts'] as const,
   attempt: (id: string) => ['progress', 'attempt', id] as const,
   activity: ['progress', 'activity'] as const,
+  dailyReviews: (since: number) => ['progress', 'daily-reviews', since] as const,
   examAverage: ['progress', 'exam-average'] as const,
 };
 

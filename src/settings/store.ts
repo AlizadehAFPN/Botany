@@ -9,15 +9,24 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { DEFAULT_RETENTION } from '@/features/flashcards/scheduler';
+
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ExamFeedback = 'immediate' | 'end';
+export type BackdropMode = 'rotate' | 'fixed';
 
 export interface Settings {
   theme: ThemePreference;
+  /** The forest behind the app: a new photograph each day, or always the one in `backdropPhoto`. */
+  backdropMode: BackdropMode;
+  /** The photograph kept when `backdropMode` is 'fixed': an id from features/backdrop/photos.ts. */
+  backdropPhoto: string;
   /** Multiplier for reading text size. */
   textScale: number;
   /** Never-seen flashcards introduced per day. */
   newCardsPerDay: number;
+  /** The chance of recalling a card that its next review is timed for (0..1). */
+  desiredRetention: number;
   haptics: boolean;
   examQuestionCount: number;
   /** Minutes, or 0 for no time limit. */
@@ -27,9 +36,12 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  backdropMode: 'rotate',
+  backdropPhoto: 'mossy-tree',
   textScale: 1,
   // The app is for constant review, so new cards are let in generously.
   newCardsPerDay: 100,
+  desiredRetention: DEFAULT_RETENTION,
   haptics: true,
   examQuestionCount: 10,
   examTimeLimit: 0,

@@ -56,6 +56,13 @@ export function faDate(timestamp: number): string {
   return faDigits(dayKey(timestamp));
 }
 
+const WEEKDAYS = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'] as const;
+
+/** The Persian name of the day of the week. */
+export function faWeekday(timestamp: number): string {
+  return WEEKDAYS[new Date(timestamp).getDay()];
+}
+
 /** The current time in ms. Call it from event handlers and effects, never during render. */
 export function timestamp(): number {
   return Date.now();

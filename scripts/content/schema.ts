@@ -8,10 +8,19 @@ import { z } from 'zod';
 
 /** Course and chapter ids: letters (any script), digits, `-` and `_`. */
 export const SLUG_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u;
+/**
+ * Longest course or chapter id. A chapter's full id is `<course>.<chapter>` and the sync
+ * server refuses ids over 200 characters (and with them the whole upload), so 2 × 64 + 1
+ * keeps every chapter id well inside that.
+ */
+export const MAX_SLUG_LENGTH = 64;
 /** Card and question ids, e.g. `c-k3f9a2`. */
 export const ITEM_ID_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]{1,47}$/u;
 
-const slug = z.string().regex(SLUG_RE, 'only letters, digits, "-" and "_" are allowed');
+const slug = z
+  .string()
+  .max(MAX_SLUG_LENGTH, `must be at most ${MAX_SLUG_LENGTH} characters`)
+  .regex(SLUG_RE, 'only letters, digits, "-" and "_" are allowed');
 const itemId = z.string().regex(ITEM_ID_RE, 'only letters, digits, "-" and "_" (2–48 characters)');
 const markdown = z.string().trim().min(1, 'must not be empty');
 const tags = z.array(z.string().trim().min(1)).default([]);
@@ -19,11 +28,12 @@ const tags = z.array(z.string().trim().min(1)).default([]);
 /** A group of chapters, e.g. one chapter of the textbook the course follows. */
 export const partSchema = z.strictObject({
   title: z.string().trim().min(1),
-  /** Chapter ids (front matter `id`, or folder name without its number), in reading order. */
+  /** Chapter ids (the `id` in each chapter's summary.md front matter), in reading order. */
   chapters: z.array(slug).min(1, 'list at least one chapter'),
 });
 
 export const courseFileSchema = z.strictObject({
+  /** Required (the build says so in plain words): progress is attached to it, so it must not follow the folder name. */
   id: slug.optional(),
   title: z.string().trim().min(1),
   subtitle: z.string().trim().optional(),
@@ -41,6 +51,7 @@ export const courseFileSchema = z.strictObject({
 export type CourseFile = z.infer<typeof courseFileSchema>;
 
 export const chapterFrontmatterSchema = z.strictObject({
+  /** Required, like the course id: chapters read are stored as `<course id>.<chapter id>`. */
   id: slug.optional(),
   title: z.string().trim().min(1),
   /** The book's own number for this section, e.g. "۲-۲-۱". */

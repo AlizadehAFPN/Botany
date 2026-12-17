@@ -1,13 +1,19 @@
 /**
  * Content compiler: content/courses/** → src/catalog/generated/{catalog.json,assets.ts}
  *
- *   npm run content          build once (fails with a list of problems)
- *   npm run content:watch    rebuild whenever a file under content/ changes
- *   npm run content:check    validate and verify the generated files are up to date (writes nothing)
+ *   yarn content                  build once (fails with a list of problems)
+ *   yarn content:watch            rebuild whenever a file under content/ changes
+ *   yarn content:check            validate and verify the generated files are up to date (writes nothing)
+ *   yarn content --allow-removed  build even though ids of the last build are gone (deleted on purpose)
  *
  * Cards and questions without an `id` get one assigned, and the id is written
  * back into the YAML file. Ids are what study progress is attached to, so once
  * assigned they must not change — edit the text freely, but keep the id.
+ * Courses and chapters carry their id in course.yml / the summary's front matter.
+ *
+ * The last generated catalog.json is the record of the ids that already shipped
+ * (see guard.ts): a build that would drop one of them stops, so an id lost by
+ * mistake can never quietly cut a card or chapter off from its history.
  */
 import { createHash, randomInt } from 'node:crypto';
 import fs from 'node:fs';
@@ -28,6 +34,7 @@ import {
   type Question,
   type RichText,
 } from '../../src/catalog/types';
+import { findMovedAcrossCourses, findRemoved, originalCourse, originalHolder, readShipped, type Removed, type Shipped } from './guard';
 import { compileMarkdown, hasImage, plainText } from './markdown';
 import {
   BOOLEAN_ALIASES,
@@ -51,6 +58,11 @@ const ASSETS_FILE = path.join(OUT_DIR, 'assets.ts');
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const LARGE_IMAGE_BYTES = 1.5 * 1024 * 1024;
 const ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+/** Persian or Arabic-Indic digits: not read as a folder's order number. */
+const NON_ASCII_DIGIT_START = /^[\u06f0-\u06f9\u0660-\u0669]/;
+
+/** `--allow-removed`: ids of the last build may disappear (they were deleted on purpose). */
+const ALLOW_REMOVED_FLAG = '--allow-removed';
 
 /* ------------------------------------------------------------------ */
 
@@ -77,6 +89,17 @@ interface BuildResult {
   problems: Problems;
 }
 
+interface BuildOptions {
+  allowRemoved: boolean;
+}
+
+/** Who claimed a card or question id first, for duplicate-id messages. */
+interface ItemOwner {
+  file: string;
+  chapterId: string;
+  where: string;
+}
+
 function rel(p: string): string {
   return path.relative(ROOT, p).split(path.sep).join('/');
 }
@@ -88,6 +111,32 @@ function listDirs(dir: string): string[] {
     .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('_') && e.name !== 'images')
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/** The ids of the last build, from the committed catalog.json; null on a first build. */
+function loadShipped(problems: Problems): Shipped | null {
+  if (!fs.existsSync(CATALOG_FILE)) return null;
+  try {
+    return readShipped(JSON.parse(fs.readFileSync(CATALOG_FILE, 'utf8')));
+  } catch {
+    problems.warn(CATALOG_FILE, 'could not be read, so ids removed since the last build cannot be checked');
+    return null;
+  }
+}
+
+/** Chapter ids as a course folder's summaries declare them (for telling an original course from its copy). */
+function chapterLocalIdsOf(courseDir: string): string[] {
+  return listDirs(courseDir).flatMap((name) => {
+    const file = path.join(courseDir, name, 'summary.md');
+    if (!fs.existsSync(file)) return [];
+    try {
+      const { frontmatter } = splitFrontmatter(fs.readFileSync(file, 'utf8'));
+      const id = frontmatter ? (YAML.parse(frontmatter) as { id?: unknown } | null)?.id : undefined;
+      return typeof id === 'string' ? [id] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** `03-soil-texture` → { order: 3, slug: 'soil-texture' } */
@@ -111,11 +160,12 @@ function sha(text: string): string {
 
 /* ------------------------------------------------------------------ */
 
-function build(): BuildResult {
+function build({ allowRemoved }: BuildOptions): BuildResult {
   const problems = new Problems();
+  const shipped = loadShipped(problems);
   const images = new Map<string, ImageRef>();
   const pendingWrites: PendingWrite[] = [];
-  const itemOwners = new Map<string, string>(); // card/question id → file
+  const itemOwners = new Map<string, ItemOwner>(); // card/question id → where it was first found
   const courses: Course[] = [];
   const chapters: Chapter[] = [];
   const cards: Flashcard[] = [];
@@ -191,22 +241,48 @@ function build(): BuildResult {
     return Array.isArray(items) ? items : [];
   };
 
-  const claimId = (id: string, file: string, where: string): boolean => {
+  const claimId = (id: string, file: string, chapterId: string, where: string): boolean => {
     const owner = itemOwners.get(id);
-    if (owner) {
-      problems.error(file, `${where}: id "${id}" is already used in ${rel(owner)}`);
-      return false;
+    if (!owner) {
+      itemOwners.set(id, { file, chapterId, where });
+      return true;
     }
-    itemOwners.set(id, file);
-    return true;
+    // Copied items keep their ids. Name the copy, so the fix never lands on the original,
+    // whose id carries the review history.
+    const original = originalHolder(shipped, id, owner.chapterId, chapterId);
+    if (original === 'first') {
+      problems.error(
+        file,
+        `${where}: id "${id}" is copied from ${rel(owner.file)} (${owner.where}), which had it in the last build. ` +
+          `Delete the "id:" line here, in ${rel(file)}, and this copy gets a new id. Leave ${rel(owner.file)} as it is.`,
+      );
+    } else if (original === 'second') {
+      problems.error(
+        owner.file,
+        `${owner.where}: id "${id}" is copied from ${rel(file)} (${where}), which had it in the last build. ` +
+          `Delete the "id:" line here, in ${rel(owner.file)}, and this copy gets a new id. Leave ${rel(file)} as it is.`,
+      );
+    } else {
+      problems.error(
+        file,
+        `${where}: id "${id}" is also used in ${rel(owner.file)} (${owner.where}). ` +
+          'Delete the "id:" line of the one that was copied (never of the one with review history), and it gets a new id.',
+      );
+    }
+    return false;
   };
 
   const courseIds = new Set<string>();
+  const courseDirs = new Map<string, string>(); // course id → folder that claimed it first
   const courseOrder = new Map<string, number>();
 
   for (const courseDirName of listDirs(COURSES_DIR)) {
     const courseDir = path.join(COURSES_DIR, courseDirName);
     const courseFile = path.join(courseDir, 'course.yml');
+    if (NON_ASCII_DIGIT_START.test(courseDirName)) {
+      problems.error(courseDir, 'start the folder name with ASCII digits (0-9) for its order, e.g. "02-…": Persian digits are not read as a number');
+      continue;
+    }
     if (!fs.existsSync(courseFile)) {
       problems.error(courseDir, 'missing course.yml');
       continue;
@@ -218,16 +294,30 @@ function build(): BuildResult {
     }
     const meta = parsedCourse.data;
     const folder = parseFolderName(courseDirName);
-    const courseId = meta.id ?? folder.slug;
-    if (!SLUG_RE.test(courseId)) {
-      problems.error(courseFile, `folder name "${courseDirName}" is not a valid id — add an "id:" field`);
+    if (!meta.id) {
+      problems.error(
+        courseFile,
+        'add an "id:" (letters, digits, "-" and "_"), e.g. "id: soil-science". Progress is stored against it, so it ' +
+          'must not change later — renaming the folder is then always safe.',
+      );
       continue;
     }
+    const courseId = meta.id;
     if (courseIds.has(courseId)) {
-      problems.error(courseFile, `course id "${courseId}" is used by another course`);
+      const firstDir = courseDirs.get(courseId)!;
+      const firstFile = path.join(firstDir, 'course.yml');
+      const original = originalCourse(shipped, courseId, chapterLocalIdsOf(firstDir), chapterLocalIdsOf(courseDir));
+      if (original === 'first') {
+        problems.error(courseFile, `course id "${courseId}" belongs to ${rel(firstFile)}, which has its progress. Give this course an id of its own here, in ${rel(courseFile)}.`);
+      } else if (original === 'second') {
+        problems.error(firstFile, `course id "${courseId}" belongs to ${rel(courseFile)}, which has its progress. Give this course an id of its own here, in ${rel(firstFile)}.`);
+      } else {
+        problems.error(courseFile, `course id "${courseId}" is also used by ${rel(firstFile)}. Change the id of the new course, never of the one with progress.`);
+      }
       continue;
     }
     courseIds.add(courseId);
+    courseDirs.set(courseId, courseDir);
     courseOrder.set(courseId, meta.order ?? folder.order ?? Number.MAX_SAFE_INTEGER);
 
     const courseChapters: (Chapter & { order: number; dirName: string; localId: string })[] = [];
@@ -236,6 +326,10 @@ function build(): BuildResult {
     for (const chapterDirName of listDirs(courseDir)) {
       const chapterDir = path.join(courseDir, chapterDirName);
       const summaryFile = path.join(chapterDir, 'summary.md');
+      if (NON_ASCII_DIGIT_START.test(chapterDirName)) {
+        problems.error(chapterDir, 'start the folder name with ASCII digits (0-9) for its order, e.g. "03-…": Persian digits are not read as a number');
+        continue;
+      }
       if (!fs.existsSync(summaryFile)) {
         problems.error(chapterDir, 'missing summary.md (it holds the chapter title, even if the body is empty)');
         continue;
@@ -248,11 +342,16 @@ function build(): BuildResult {
       }
       const fm = parsedFm.data;
       const chapterFolder = parseFolderName(chapterDirName);
-      const localId = fm.id ?? chapterFolder.slug;
-      if (!SLUG_RE.test(localId)) {
-        problems.error(summaryFile, `folder name "${chapterDirName}" is not a valid id — add "id:" to the front matter`);
+      if (!fm.id) {
+        const suggestion = SLUG_RE.test(chapterFolder.slug) ? chapterFolder.slug : 'my-chapter';
+        problems.error(
+          summaryFile,
+          `add an "id:" to the front matter (between the --- lines), e.g. "id: ${suggestion}". ` +
+            'Chapters read are stored against it, so it must not change later.',
+        );
         continue;
       }
+      const localId = fm.id;
       if (chapterLocalIds.has(localId)) {
         problems.error(summaryFile, `chapter id "${localId}" is used twice in this course`);
         continue;
@@ -283,7 +382,7 @@ function build(): BuildResult {
           return;
         }
         const c = parsed.data;
-        if (!claimId(c.id, cardsFile, where)) return;
+        if (!claimId(c.id, cardsFile, chapterId, where)) return;
         const back = md(c.back, chapterDir, cardsFile, `${where} back`);
         cards.push({
           id: c.id,
@@ -309,7 +408,7 @@ function build(): BuildResult {
           return;
         }
         const q = parsed.data;
-        if (!claimId(q.id, questionsFile, where)) return;
+        if (!claimId(q.id, questionsFile, chapterId, where)) return;
         const base = {
           id: q.id,
           courseId,
@@ -441,7 +540,44 @@ function build(): BuildResult {
   };
   data.contentHash = sha(JSON.stringify(data) + [...images.keys()].sort().join('|'));
 
+  // Only judge a build that is otherwise complete: a broken file drops its items, which is
+  // reported above and must not be mistaken for a deletion.
+  if (shipped && problems.errors.length === 0) {
+    const removed = findRemoved(shipped, data);
+    if (removed.length > 0) {
+      if (allowRemoved) problems.warn(CONTENT_DIR, `removed on purpose (${ALLOW_REMOVED_FLAG}): ${removed.map((r) => r.id).join(', ')}`);
+      else problems.error(CONTENT_DIR, describeRemoved(removed));
+    }
+    const moves = new Map<string, string[]>(); // "from → to" → ids
+    for (const m of findMovedAcrossCourses(shipped, data)) {
+      const key = `"${m.from}" to "${m.to}"`;
+      moves.set(key, [...(moves.get(key) ?? []), m.id]);
+    }
+    for (const [key, ids] of moves) {
+      const sample = ids.slice(0, 5).join(', ') + (ids.length > 5 ? ', …' : '');
+      problems.warn(CONTENT_DIR, `${ids.length} card(s)/question(s) moved from course ${key} (${sample}); their review history moves with them`);
+    }
+  }
+
   return { data, images: [...images.keys()].sort(), pendingWrites, problems };
+}
+
+const REMOVED_NOUNS: Record<Removed['kind'], string> = {
+  course: 'course',
+  chapter: 'chapter',
+  card: 'card',
+  question: 'question',
+};
+
+function describeRemoved(removed: Removed[]): string {
+  const lines = removed.map((r) => `      ${REMOVED_NOUNS[r.kind]} ${r.id}${r.label ? `  «${r.label}»` : ''}`);
+  return [
+    `${removed.length} id(s) of the last build are gone, and the progress stored against them would be cut off:`,
+    ...lines,
+    '    - A card or question that lost its "id:" line: put the id back (it is in src/catalog/generated/catalog.json and in git).',
+    '    - A course or chapter whose "id:" was changed: change it back. Folder names can change freely; ids cannot.',
+    `    - Deleted on purpose: run \`yarn content ${ALLOW_REMOVED_FLAG}\`.`,
+  ].join('\n');
 }
 
 function collectIds(doc: Document): string[] {
@@ -526,8 +662,8 @@ function report(result: BuildResult) {
   }
 }
 
-function runOnce(mode: 'write' | 'check'): boolean {
-  const result = build();
+function runOnce(mode: 'write' | 'check', options: BuildOptions): boolean {
+  const result = build(options);
   report(result);
   if (result.problems.errors.length > 0) return false;
 
@@ -557,23 +693,24 @@ function runOnce(mode: 'write' | 'check'): boolean {
   return true;
 }
 
-function watch() {
-  runOnce('write');
+function watch(options: BuildOptions) {
+  runOnce('write', options);
   console.log(`\n  watching ${rel(CONTENT_DIR)}/ for changes…`);
   let timer: NodeJS.Timeout | undefined;
   fs.watch(CONTENT_DIR, { recursive: true }, () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       console.log(`\n[${new Date().toLocaleTimeString()}] rebuilding…`);
-      runOnce('write');
+      runOnce('write', options);
     }, 250);
   });
 }
 
 const args = new Set(process.argv.slice(2));
+const options: BuildOptions = { allowRemoved: args.has(ALLOW_REMOVED_FLAG) };
 if (args.has('--watch')) {
-  watch();
+  watch(options);
 } else {
-  const ok = runOnce(args.has('--check') ? 'check' : 'write');
+  const ok = runOnce(args.has('--check') ? 'check' : 'write', options);
   process.exitCode = ok ? 0 : 1;
 }

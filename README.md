@@ -48,6 +48,7 @@ export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
 محتوا در پوشهٔ [`content/`](content/README.md) با Markdown و YAML نوشته می‌شود و داخل برنامه
 قرار می‌گیرد. راهنمای کامل: [content/README.md](content/README.md).
+برای درس تازه، پوشهٔ `content/courses/_template` را کپی کن و بخش «افزودن درس جدید» راهنما را ببین.
 
 ```bash
 yarn content:watch
@@ -59,6 +60,7 @@ yarn content:watch
 | --- | --- |
 | `yarn content` | بررسی و ساخت محتوا (`src/catalog/generated/`) |
 | `yarn content:watch` | ساخت خودکار محتوا هنگام تغییر فایل‌ها |
+| `yarn content --allow-removed` | ساخت محتوا وقتی درس، فصل، کارت یا سوالی عمداً حذف شده (بدون آن، `yarn content` برای حفظ سابقهٔ مرور می‌ایستد) |
 | `yarn run check` | همهٔ بررسی‌ها: محتوا، TypeScript، lint و تست‌ها (`run` لازم است؛ `yarn check` دستور داخلی خود Yarn است) |
 | `yarn test` | تست‌ها |
 

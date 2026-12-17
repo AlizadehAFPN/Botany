@@ -16,6 +16,16 @@ export async function loadActivityDays(db: SQLiteDatabase, limit = 400): Promise
   return rows.map((r) => r.day);
 }
 
+/** How many cards were reviewed on each local calendar day (YYYY-MM-DD) since `since`. */
+export async function loadDailyReviewCounts(db: SQLiteDatabase, since: number): Promise<Map<string, number>> {
+  const rows = await db.getAllAsync<{ day: string; reviews: number }>(
+    `SELECT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS reviews
+       FROM review_log WHERE reviewed_at >= ? GROUP BY day`,
+    since,
+  );
+  return new Map(rows.map((r) => [r.day, r.reviews]));
+}
+
 /** Average score (0..1) of the most recent finished exams, or null if there are none. */
 export async function recentExamAverage(db: SQLiteDatabase, count = 5): Promise<number | null> {
   const row = await db.getFirstAsync<{ avg: number | null }>(

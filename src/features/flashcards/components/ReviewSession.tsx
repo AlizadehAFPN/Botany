@@ -9,14 +9,15 @@ import { useInvalidateProgress } from '@/db/queries';
 import { t } from '@/i18n/fa';
 import { faDigits, timestamp } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
-import { AppText, Button, EmptyState, ProgressBar, Screen, StatTile } from '@/ui';
+import { AppText, Button, EmptyState, Glyph, HeroCard, lowered, Pill, ProgressBar, Screen, SunDial, Surface, useLayout, useTheme } from '@/ui';
 
+import { courseOfCard, useScheduler } from '../hooks';
 import { nextDueText } from '../labels';
-import { buildQueue, comesBackInSession, nextDueTime, requeue, type SessionMode } from '../queue';
-import { scheduler, type CardSchedule, type Rating } from '../scheduler';
+import { buildQueue, comesBackInSession, nextDueTime, requeue, type NewLimit, type SessionMode } from '../queue';
+import { RATINGS, type CardSchedule, type Rating } from '../scheduler';
 import { recordReview } from '../storage';
 import { FlashcardView } from './FlashcardView';
-import { RatingBar } from './RatingBar';
+import { RATING_COLORS, RatingBar } from './RatingBar';
 
 interface SessionState {
   queue: string[];
@@ -34,19 +35,25 @@ export interface ReviewSessionProps {
   mode: SessionMode;
   /** Card states when the session starts; the session keeps its own copy afterwards. */
   initialStates: ReadonlyMap<string, CardSchedule>;
-  newLimit: number;
+  /** New cards still allowed today, per course (see useNewCardsLeft). */
+  newLimit: NewLimit;
 }
 
 export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSessionProps) {
   const db = useSQLiteContext();
+  const theme = useTheme();
+  const layout = useLayout();
+  // On a tall tablet window the card, with its progress line, sits a little lower: nearer the middle of the screen than its top edge.
+  const lower = lowered(layout);
   const invalidate = useInvalidateProgress();
+  const scheduler = useScheduler();
 
   const [session, setSession] = useState<SessionState>(() => {
     const now = Date.now();
     const cardIds = catalog.cardsIn(scopeChapterIds(scope)).map((c) => c.id);
     const nextDue = nextDueTime(cardIds, initialStates);
     return {
-      queue: buildQueue({ cardIds, states: initialStates, now, mode, newLimit }),
+      queue: buildQueue({ cardIds, states: initialStates, now, mode, newLimit, courseOf: courseOfCard }),
       index: 0,
       revealed: false,
       states: new Map(initialStates),
@@ -108,9 +115,10 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   if (session.queue.length === 0) {
     const hasCards = catalog.cardsIn(scopeChapterIds(scope)).length > 0;
     return (
-      <Screen bottomInset>
+      <Screen bottomInset width="narrow" contentStyle={{ paddingTop: lower }}>
         <EmptyState
-          icon={hasCards ? 'checkmark-done-circle' : 'albums-outline'}
+          glyph={hasCards ? 'sprout' : 'seed-outline'}
+          tone={hasCards ? 'primary' : 'neutral'}
           title={hasCards ? t.review.nothingDue : t.review.noCards}
           message={hasCards ? t.review.nothingDueMessage(session.nextDue) : undefined}
           actionLabel={hasCards && mode === 'due' ? t.review.reviewAll : undefined}
@@ -123,14 +131,12 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   if (!card) {
     const reviewed = Object.values(session.tally).reduce((a, b) => a + b, 0);
     return (
-      <Screen bottomInset footer={<Button label={t.common.done} size="lg" onPress={() => router.back()} fullWidth />}>
-        <EmptyState icon="trophy" title={t.review.finishedTitle} message={t.review.finishedMessage(reviewed)} />
-        <View style={styles.tally}>
-          <StatTile label={t.review.ratings[1]} value={faDigits(session.tally[1])} icon="refresh" color="danger" />
-          <StatTile label={t.review.ratings[2]} value={faDigits(session.tally[2])} icon="hourglass" color="warning" />
-          <StatTile label={t.review.ratings[3]} value={faDigits(session.tally[3])} icon="checkmark" color="success" />
-          <StatTile label={t.review.ratings[4]} value={faDigits(session.tally[4])} icon="flash" color="info" />
-        </View>
+      <Screen
+        bottomInset
+        width="narrow"
+        contentStyle={{ paddingTop: lower }}
+        footer={<Button label={t.common.done} size="lg" onPress={() => router.back()} fullWidth />}>
+        <Finished reviewed={reviewed} tally={session.tally} />
       </Screen>
     );
   }
@@ -138,6 +144,7 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   return (
     <Screen
       bottomInset
+      width="narrow"
       footer={
         session.revealed ? (
           mode === 'all' ? (
@@ -149,11 +156,12 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
           <Button label={t.review.showAnswer} size="lg" icon="eye" onPress={reveal} fullWidth />
         )
       }>
-      <View style={styles.progress}>
+      <View style={[styles.progress, { marginTop: lower }]}>
+        {mode === 'all' ? <Pill label={t.review.cram} tone="accent" icon="shuffle" size="sm" /> : null}
         <View style={styles.flex}>
-          <ProgressBar value={session.index / session.queue.length} />
+          <ProgressBar value={session.index / session.queue.length} height={7} tint={theme.colors.onSceneAccent} track={theme.colors.sceneTrack} />
         </View>
-        <AppText variant="caption" color="textMuted">
+        <AppText variant="caption" weight="semibold" color="textMuted" adaptive>
           {t.review.progress(session.index + 1, session.queue.length)}
         </AppText>
       </View>
@@ -169,8 +177,60 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   );
 }
 
+/** The end of a session: a full sun, and how the answers went. */
+function Finished({ reviewed, tally }: { reviewed: number; tally: Record<Rating, number> }) {
+  const theme = useTheme();
+  return (
+    <>
+      <HeroCard pattern="rings" seed={3} style={styles.finished}>
+        <SunDial value={1} size={128} color={theme.colors.accentBright} trackColor="rgba(255, 255, 255, 0.22)" rays={36} weight={3}>
+          <Glyph name="flower-tulip" size={42} color="onHero" />
+        </SunDial>
+        <AppText variant="headline" weight="extrabold" color="onHero" align="center">
+          {t.review.finishedTitle}
+        </AppText>
+        <AppText color="onHeroMuted" align="center">
+          {t.review.finishedMessage(reviewed)}
+        </AppText>
+      </HeroCard>
+      <Surface style={styles.result}>
+        <AppText weight="bold">{t.review.sessionResult}</AppText>
+        <View style={[styles.bar, { backgroundColor: theme.colors.surfaceMuted }]}>
+          {RATINGS.map((rating) =>
+            tally[rating] > 0 ? (
+              <View key={rating} style={[styles.barPart, { flex: tally[rating], backgroundColor: theme.colors[RATING_COLORS[rating].fg] }]} />
+            ) : null,
+          )}
+        </View>
+        <View style={styles.tally}>
+          {RATINGS.map((rating) => (
+            <View key={rating} style={styles.tallyItem}>
+              <View style={styles.tallyValue}>
+                <View style={[styles.dot, { backgroundColor: theme.colors[RATING_COLORS[rating].fg] }]} />
+                <AppText variant="title" weight="extrabold">
+                  {faDigits(tally[rating])}
+                </AppText>
+              </View>
+              <AppText variant="caption" color="textMuted">
+                {t.review.ratings[rating]}
+              </AppText>
+            </View>
+          ))}
+        </View>
+      </Surface>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  finished: { alignItems: 'center', gap: 6, paddingVertical: 32 },
+  result: { gap: 14 },
+  bar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2 },
+  barPart: { minWidth: 5, borderRadius: 2 },
   tally: { flexDirection: 'row', gap: 8 },
+  tallyItem: { flex: 1 },
+  tallyValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
 });

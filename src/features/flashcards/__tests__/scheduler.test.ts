@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { calendarDaysBetween } from '@/lib/format';
 
-import { RATINGS, scheduler, type CardSchedule } from '../scheduler';
+import { createFsrsScheduler, RATINGS, scheduler, type CardSchedule } from '../scheduler';
 
 const now = new Date(2026, 2, 21, 10, 0).getTime();
 const DAY = 86_400_000;
@@ -111,5 +111,53 @@ describe('scheduled days follow the device clock', () => {
     for (const rating of RATINGS) {
       expect(preview[rating].due).toBe(scheduler.review(null, rating, at).due);
     }
+  });
+});
+
+describe('retrievability', () => {
+  it('is unknown for a schedule written by another algorithm', () => {
+    const foreign = { due: now, reps: 3, lapses: 0, lastReview: now - DAY, scheduler: 'sm2', data: {} };
+    expect(scheduler.retrievability(foreign, now)).toBeNull();
+  });
+
+  it('is full on the day of the review and falls day by day', () => {
+    const { state, at } = graduate(new Date(2026, 11, 11, 9, 0).getTime());
+    const sameDay = scheduler.retrievability(state, new Date(at).setHours(22, 0, 0, 0))!;
+    expect(sameDay).toBeCloseTo(1, 5);
+    let previous = sameDay;
+    for (let days = 1; days <= 30; days += 5) {
+      const r = scheduler.retrievability(state, at + days * DAY)!;
+      expect(r).toBeLessThan(previous);
+      expect(r).toBeGreaterThan(0);
+      previous = r;
+    }
+  });
+
+  it('is near the recall target on the day a card falls due', () => {
+    let { state } = graduate(new Date(2026, 11, 11, 9, 0).getTime());
+    for (let i = 0; i < 5; i++) {
+      const r = scheduler.retrievability(state, state.due)!;
+      // Intervals are whole days with a little random spread, so only about 90%.
+      expect(r).toBeGreaterThan(0.8);
+      expect(r).toBeLessThan(0.97);
+      state = scheduler.review(state, 3, state.due);
+    }
+  });
+});
+
+describe('recall target', () => {
+  it('schedules sooner for a higher target', () => {
+    const relaxed = createFsrsScheduler({ retention: 0.8 });
+    const strict = createFsrsScheduler({ retention: 0.95 });
+    const { state, at } = graduate(new Date(2026, 11, 11, 9, 0).getTime());
+    const reviewAt = state.due;
+    expect(at).toBeLessThan(reviewAt);
+    expect(strict.review(state, 3, reviewAt).due).toBeLessThan(relaxed.review(state, 3, reviewAt).due);
+  });
+
+  it('falls back to the default for a target that is not a number', () => {
+    const broken = createFsrsScheduler({ retention: Number.NaN });
+    const next = broken.review(null, 3, now);
+    expect(next.due).toBeGreaterThan(now);
   });
 });

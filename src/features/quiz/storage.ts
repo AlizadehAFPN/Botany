@@ -5,6 +5,7 @@ import { parseJson } from '@/db/database';
 
 import { grade, score } from './grading';
 import type { AnswerRecord, Attempt, AttemptSummary, ExamConfig, Outcome, QuizItem, QuizResponse } from './types';
+import type { AnswerHistory } from './weakness';
 
 interface AttemptRow {
   id: string;
@@ -126,6 +127,16 @@ export async function finishAttempt(db: SQLiteDatabase, id: string, finishedAt: 
     result.counts.correct,
     id,
   );
+}
+
+/** Every answered question's past exam answers, by bank question or card id. Skipped answers are left out. */
+export async function loadAnswerHistory(db: SQLiteDatabase): Promise<Map<string, AnswerHistory>> {
+  const rows = await db.getAllAsync<{ source_id: string; attempts: number; misses: number }>(
+    `SELECT source_id, COUNT(*) AS attempts,
+       SUM(CASE outcome WHEN 'wrong' THEN 1.0 WHEN 'partial' THEN 0.5 ELSE 0 END) AS misses
+     FROM exam_answer WHERE outcome != 'skipped' GROUP BY source_id`,
+  );
+  return new Map(rows.map((r) => [r.source_id, { attempts: r.attempts, misses: r.misses }]));
 }
 
 export async function deleteAttempt(db: SQLiteDatabase, id: string): Promise<void> {

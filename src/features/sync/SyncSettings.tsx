@@ -9,7 +9,7 @@ import { withWriteLock } from '@/db/writeLock';
 import { t } from '@/i18n/fa';
 import { faInterval } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
-import { AppText, Button, Divider, SectionHeader, Surface, useTheme } from '@/ui';
+import { AppText, Button, Divider, IconTile, SectionHeader, Surface, useTheme } from '@/ui';
 
 import { checkSyncCode, createSyncCode, SyncError, type SyncErrorKind } from './api';
 import { formatSyncCode, normalizeSyncCode } from './code';
@@ -73,7 +73,12 @@ function NotConnected() {
 
   return (
     <>
-      <AppText color="textMuted">{t.sync.intro}</AppText>
+      <View style={styles.intro}>
+        <IconTile icon="phone-portrait-outline" tone="info" size={38} />
+        <AppText variant="label" color="textMuted" style={styles.flex}>
+          {t.sync.intro}
+        </AppText>
+      </View>
       <Button label={t.sync.create} icon="sync" onPress={() => void create()} loading={busy === 'create'} disabled={busy !== null} fullWidth />
       <Divider />
       <AppText weight="medium">{t.sync.enterLabel}</AppText>
@@ -97,7 +102,7 @@ function NotConnected() {
             color: theme.colors.text,
             borderColor: error ? theme.colors.danger : theme.colors.border,
             borderRadius: theme.radius.md,
-            backgroundColor: theme.colors.background,
+            backgroundColor: theme.colors.surfaceMuted,
           },
         ]}
       />
@@ -143,7 +148,11 @@ function Connected({ code }: { code: string }) {
   return (
     <>
       <AppText weight="medium">{t.sync.codeLabel}</AppText>
-      <View style={[styles.codeBox, { backgroundColor: theme.colors.background, borderRadius: theme.radius.md }]}>
+      <View
+        style={[
+          styles.codeBox,
+          { backgroundColor: theme.colors.surfaceMuted, borderColor: theme.colors.borderStrong, borderRadius: theme.radius.md },
+        ]}>
         <AppText selectable weight="bold" style={styles.code}>
           {formatted}
         </AppText>
@@ -153,7 +162,12 @@ function Connected({ code }: { code: string }) {
       </AppText>
       <Button label={t.sync.share} icon="share-outline" variant="tonal" onPress={() => void Share.share({ message: formatted })} fullWidth />
       <Divider />
-      <AppText color="textMuted">{statusText}</AppText>
+      <View style={styles.status}>
+        <View style={[styles.statusDot, { backgroundColor: status === 'error' ? theme.colors.danger : theme.colors.success }]} />
+        <AppText variant="label" color="textMuted" style={styles.flex}>
+          {statusText}
+        </AppText>
+      </View>
       {status === 'error' && error ? (
         <AppText variant="caption" color="danger">
           {t.sync.errors[error]}
@@ -173,10 +187,16 @@ function Connected({ code }: { code: string }) {
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   group: { gap: 12 },
+  intro: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
   input: {
     borderWidth: 1,
-    paddingHorizontal: 12,
+    borderCurve: 'continuous',
+    minHeight: 48,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 16,
     // The code is Latin letters and digits: always left to right.
@@ -184,6 +204,6 @@ const styles = StyleSheet.create({
     writingDirection: 'ltr',
     fontVariant: ['tabular-nums'],
   },
-  codeBox: { paddingVertical: 12, paddingHorizontal: 12, alignItems: 'center' },
+  codeBox: { paddingVertical: 14, paddingHorizontal: 12, alignItems: 'center', borderWidth: 1, borderStyle: 'dashed' },
   code: { writingDirection: 'ltr', textAlign: 'center', letterSpacing: 1, fontVariant: ['tabular-nums'] },
 });

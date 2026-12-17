@@ -32,10 +32,18 @@ export type QuizResponse =
 
 export type Outcome = 'correct' | 'partial' | 'wrong' | 'skipped';
 
+/**
+ * How the questions are picked: `random` gives every question the same chance; `weak`
+ * favours cards likely to be forgotten and questions answered wrong before (weakness.ts).
+ */
+export type ExamFocus = 'random' | 'weak';
+
 export interface ExamConfig {
   chapterIds: string[];
   count: number;
   sources: { bank: boolean; cards: boolean };
+  /** Missing in exams made before it existed, which were all random. */
+  focus?: ExamFocus;
   /** Minutes; 0 means no limit. */
   timeLimit: number;
   /** Show right/wrong after each question, or only at the end. */

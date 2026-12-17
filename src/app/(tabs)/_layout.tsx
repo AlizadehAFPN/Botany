@@ -9,7 +9,6 @@ export default function TabsLayout() {
   return (
     <NativeTabs
       tintColor={theme.colors.primary}
-      backgroundColor={theme.colors.background}
       labelStyle={{ fontFamily: theme.fonts.medium }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t.tabs.today}</NativeTabs.Trigger.Label>

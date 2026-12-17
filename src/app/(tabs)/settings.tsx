@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
+import { Image } from 'expo-image';
 import { useSQLiteContext } from 'expo-sqlite';
 import type { ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
@@ -8,6 +9,8 @@ import { catalog } from '@/catalog/catalog';
 import { resetProgress } from '@/db/database';
 import { queryKeys } from '@/db/queries';
 import { useSyncStore } from '@/features/sync/store';
+import { BackdropPicker } from '@/features/backdrop/components/BackdropPicker';
+import { RETENTION_OPTIONS } from '@/features/flashcards/scheduler';
 import { SyncSettings } from '@/features/sync/SyncSettings';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
@@ -17,20 +20,29 @@ import { useSettings, type ExamFeedback, type ThemePreference } from '@/settings
 import {
   AppText,
   Button,
+  Columns,
   Divider,
+  HeroCard,
+  HeroChip,
+  IconTile,
   Screen,
   SectionHeader,
   SegmentedControl,
+  smooth,
   Stepper,
   Surface,
   ToggleRow,
+  useLayout,
+  useTheme,
+  type IconName,
   type SegmentOption,
+  type Tone,
 } from '@/ui';
 
 const THEME_OPTIONS: SegmentOption<ThemePreference>[] = [
-  { value: 'system', label: t.settings.themeOptions.system },
-  { value: 'light', label: t.settings.themeOptions.light },
-  { value: 'dark', label: t.settings.themeOptions.dark },
+  { value: 'system', label: t.settings.themeOptions.system, icon: 'phone-portrait-outline' },
+  { value: 'light', label: t.settings.themeOptions.light, icon: 'sunny-outline' },
+  { value: 'dark', label: t.settings.themeOptions.dark, icon: 'moon-outline' },
 ];
 
 const FEEDBACK_OPTIONS: SegmentOption<ExamFeedback>[] = [
@@ -38,11 +50,18 @@ const FEEDBACK_OPTIONS: SegmentOption<ExamFeedback>[] = [
   { value: 'end', label: t.builder.feedbackEnd },
 ];
 
+const RETENTION_SEGMENTS: SegmentOption<number>[] = RETENTION_OPTIONS.map((value) => ({ value, label: faPercent(value) }));
+
+// A version is not a decimal number: its dots stay dots.
+const APP_VERSION = (Constants.expoConfig?.version ?? '—').split('.').map(faDigits).join('.');
+
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const queryClient = useQueryClient();
+  const theme = useTheme();
   const settings = useSettings();
   const { update } = settings;
+  const layout = useLayout();
 
   const syncConnected = useSyncStore((s) => s.code !== null);
 
@@ -65,71 +84,131 @@ export default function SettingsScreen() {
     ]);
   };
 
+  // On a wide window: the app and how it looks in one column, how it works in the other.
+  const wide = layout.size === 'expanded';
   return (
-    <Screen tab title={t.settings.title}>
-      <SectionHeader title={t.settings.appearance} />
-      <Surface style={styles.group}>
-        <Field label={t.settings.theme}>
-          <SegmentedControl options={THEME_OPTIONS} value={settings.theme} onChange={(theme) => update({ theme })} />
-        </Field>
-        <Divider />
-        <Field
-          label={t.settings.textSize}
-          inline={
-            <Stepper
-              value={settings.textScale}
-              min={0.8}
-              max={1.6}
-              step={0.1}
-              format={faPercent}
-              onChange={(textScale) => update({ textScale })}
+    <Screen tab width={wide ? 'wide' : 'reading'} title={t.settings.title}>
+      <Columns
+        lead={
+          <>
+            <Brand />
+
+            <SectionHeader title={t.settings.appearance} />
+            <Surface style={styles.group}>
+              <Field icon="contrast" tone="primary" label={t.settings.theme}>
+                <SegmentedControl options={THEME_OPTIONS} value={settings.theme} onChange={(value) => update({ theme: value })} />
+              </Field>
+              <Divider />
+              <Field icon="image" tone="success" label={t.settings.backdrop}>
+                {/* One row of small pictures where the card is wide, two rows of five otherwise. */}
+                <BackdropPicker perRow={layout.size === 'medium' ? 10 : 5} />
+              </Field>
+              <Divider />
+              <Field
+                icon="text"
+                tone="accent"
+                label={t.settings.textSize}
+                inline={
+                  <Stepper
+                    value={settings.textScale}
+                    min={0.8}
+                    max={1.6}
+                    step={0.1}
+                    format={faPercent}
+                    onChange={(textScale) => update({ textScale })}
+                  />
+                }>
+                {/* A line of lesson text at the chosen size. */}
+                <View style={[styles.sample, smooth, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.md }]}>
+                  <AppText variant="reading" scale={settings.textScale}>
+                    {t.settings.textSample}
+                  </AppText>
+                </View>
+              </Field>
+            </Surface>
+          </>
+        }>
+        <SectionHeader title={t.settings.study} />
+        <Surface style={styles.group}>
+          <Field
+            icon="albums"
+            tone="success"
+            label={t.settings.newPerDay}
+            description={t.settings.newPerDayHint}
+            inline={
+              <Stepper
+                value={settings.newCardsPerDay}
+                min={0}
+                max={200}
+                step={5}
+                onChange={(newCardsPerDay) => update({ newCardsPerDay })}
+              />
+            }
+          />
+          <Divider />
+          <Field icon="pulse" tone="info" label={t.settings.retention} description={t.settings.retentionHint}>
+            <SegmentedControl
+              options={RETENTION_SEGMENTS}
+              value={settings.desiredRetention}
+              onChange={(desiredRetention) => update({ desiredRetention })}
             />
-          }>
-          <AppText variant="reading" scale={settings.textScale} color="textMuted">
-            {t.settings.textSample}
-          </AppText>
-        </Field>
-      </Surface>
+          </Field>
+          <Divider />
+          <View style={styles.fieldRow}>
+            <IconTile icon="radio-outline" tone="clay" size={36} />
+            <View style={styles.flex}>
+              <ToggleRow label={t.settings.haptics} value={settings.haptics} onChange={(value) => update({ haptics: value })} />
+            </View>
+          </View>
+        </Surface>
 
-      <SectionHeader title={t.settings.study} />
-      <Surface style={styles.group}>
-        <Field
-          label={t.settings.newPerDay}
-          description={t.settings.newPerDayHint}
-          inline={
-            <Stepper
-              value={settings.newCardsPerDay}
-              min={0}
-              max={200}
-              step={5}
-              onChange={(newCardsPerDay) => update({ newCardsPerDay })}
-            />
-          }
-        />
-        <Divider />
-        <ToggleRow label={t.settings.haptics} value={settings.haptics} onChange={(value) => update({ haptics: value })} />
-      </Surface>
+        {features.exams ? <ExamDefaults /> : null}
 
-      {features.exams ? <ExamDefaults /> : null}
+        <SyncSettings />
 
-      <SyncSettings />
-
-      <SectionHeader title={t.settings.data} />
-      <Surface style={styles.group}>
-        <InfoRow label={t.settings.contentVersion} value={catalog.contentHash} />
-        <AppText variant="caption" color="textMuted">
-          {t.settings.contentStats(catalog.totals.courses, catalog.totals.cards, catalog.totals.questions)}
-        </AppText>
-        <Divider />
-        <InfoRow label={t.settings.appVersion} value={faDigits(Constants.expoConfig?.version ?? '—')} />
-        <Divider />
-        <Button label={t.settings.resetProgress} icon="trash" variant="danger" onPress={confirmReset} fullWidth />
-      </Surface>
+        <SectionHeader title={t.settings.data} />
+        <Surface style={styles.group}>
+          <InfoRow
+            icon="leaf"
+            tone="primary"
+            label={t.settings.contentVersion}
+            description={t.settings.contentStats(catalog.totals.courses, catalog.totals.cards, catalog.totals.questions)}
+            value={catalog.contentHash}
+          />
+          <Divider />
+          <InfoRow icon="information-circle" tone="info" label={t.settings.appVersion} value={APP_VERSION} />
+          <Divider />
+          <Button label={t.settings.resetProgress} icon="trash" variant="danger" onPress={confirmReset} fullWidth />
+        </Surface>
+      </Columns>
     </Screen>
   );
 }
 
-/** A labelled setting. `inline` sits beside the label; `children` go below it. */
+/** The app's mark and what this build holds. */
+function Brand() {
+  return (
+    <HeroCard pattern="terraces" seed={1} style={styles.brand}>
+      <View style={styles.brandRow}>
+        <Image source={require('@/assets/images/icon.png')} style={styles.logo} contentFit="cover" accessibilityIgnoresInvertColors />
+        <View style={styles.flex}>
+          <AppText variant="headline" weight="extrabold" color="onHero">
+            {t.appName}
+          </AppText>
+          <AppText variant="label" color="onHeroMuted">
+            {t.intro.tagline}
+          </AppText>
+        </View>
+      </View>
+      <View style={styles.brandChips}>
+        <HeroChip label={`${faDigits(catalog.totals.courses)} ${t.courseKind.course}`} glyph="school" />
+        <HeroChip label={t.common.cards(catalog.totals.cards)} glyph="cards-outline" />
+        <HeroChip label={t.settings.version(APP_VERSION)} />
+      </View>
+    </HeroCard>
+  );
+}
+
 /** Defaults for new exams; shown only while the exams feature is on. */
 function ExamDefaults() {
   const settings = useSettings();
@@ -139,6 +218,8 @@ function ExamDefaults() {
       <SectionHeader title={t.settings.examDefaults} />
       <Surface style={styles.group}>
         <Field
+          icon="list"
+          tone="info"
           label={t.builder.count}
           inline={
             <Stepper
@@ -152,6 +233,8 @@ function ExamDefaults() {
         />
         <Divider />
         <Field
+          icon="timer-outline"
+          tone="warning"
           label={t.builder.timeLimit}
           inline={
             <Stepper
@@ -166,7 +249,7 @@ function ExamDefaults() {
           description={settings.examTimeLimit === 0 ? t.builder.noLimit : t.common.minutes(settings.examTimeLimit)}
         />
         <Divider />
-        <Field label={t.builder.feedback}>
+        <Field icon="checkmark-done" tone="success" label={t.builder.feedback}>
           <SegmentedControl
             options={FEEDBACK_OPTIONS}
             value={settings.examFeedback}
@@ -178,12 +261,17 @@ function ExamDefaults() {
   );
 }
 
+/** A labelled setting. `inline` sits beside the label; `children` go below it. */
 function Field({
+  icon,
+  tone,
   label,
   description,
   inline,
   children,
 }: {
+  icon: IconName;
+  tone: Tone;
   label: string;
   description?: string;
   inline?: ReactNode;
@@ -192,6 +280,7 @@ function Field({
   return (
     <View style={styles.field}>
       <View style={styles.fieldRow}>
+        <IconTile icon={icon} tone={tone} size={36} />
         <View style={styles.flex}>
           <AppText weight="medium">{label}</AppText>
           {description ? (
@@ -207,13 +296,19 @@ function Field({
   );
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+function InfoRow({ icon, tone, label, description, value }: { icon: IconName; tone: Tone; label: string; description?: string; value: string }) {
   return (
     <View style={styles.fieldRow}>
-      <AppText weight="medium" style={styles.flex}>
-        {label}
-      </AppText>
-      <AppText color="textMuted" selectable>
+      <IconTile icon={icon} tone={tone} size={36} />
+      <View style={styles.flex}>
+        <AppText weight="medium">{label}</AppText>
+        {description ? (
+          <AppText variant="caption" color="textMuted">
+            {description}
+          </AppText>
+        ) : null}
+      </View>
+      <AppText variant="label" color="textMuted" selectable>
         {value}
       </AppText>
     </View>
@@ -222,7 +317,12 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  brand: { gap: 18 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  logo: { width: 68, height: 68, borderRadius: 18, borderCurve: 'continuous', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.28)' },
+  brandChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   group: { gap: 14 },
-  field: { gap: 10 },
+  field: { gap: 12 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sample: { paddingHorizontal: 14, paddingVertical: 10 },
 });

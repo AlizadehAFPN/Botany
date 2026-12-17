@@ -2,7 +2,9 @@ import {
   useFonts,
   Vazirmatn_400Regular,
   Vazirmatn_500Medium,
+  Vazirmatn_600SemiBold,
   Vazirmatn_700Bold,
+  Vazirmatn_800ExtraBold,
 } from '@expo-google-fonts/vazirmatn';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
@@ -14,12 +16,13 @@ import { Appearance, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { DATABASE_NAME, initDatabase } from '@/db/database';
+import { BackdropProvider } from '@/features/backdrop/components/BackdropProvider';
 import { LaunchIntro } from '@/features/intro/LaunchIntro';
 import { SyncManager } from '@/features/sync/SyncManager';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
 import { useSettings } from '@/settings/store';
-import { AppText, Button, EmptyState, Loading, useTheme, type Theme } from '@/ui';
+import { AppText, Button, EmptyState, iconFonts, LayoutProvider, Loading, useLayout, useTheme, type Theme } from '@/ui';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -28,7 +31,14 @@ function hideNativeSplash() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_700Bold });
+  const [fontsLoaded, fontError] = useFonts({
+    Vazirmatn_400Regular,
+    Vazirmatn_500Medium,
+    Vazirmatn_600SemiBold,
+    Vazirmatn_700Bold,
+    Vazirmatn_800ExtraBold,
+    ...iconFonts,
+  });
   const themePreference = useSettings((s) => s.theme);
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } }),
@@ -50,15 +60,17 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <Suspense fallback={<Loading />}>
-        <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDatabase} useSuspense>
-          <QueryClientProvider client={queryClient}>
-            <SyncManager />
-            <Navigation />
-          </QueryClientProvider>
-        </SQLiteProvider>
-      </Suspense>
-      {introDone ? null : <LaunchIntro onShown={hideNativeSplash} onDone={finishIntro} />}
+      <LayoutProvider>
+        <Suspense fallback={<Loading />}>
+          <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDatabase} useSuspense>
+            <QueryClientProvider client={queryClient}>
+              <SyncManager />
+              <Navigation />
+            </QueryClientProvider>
+          </SQLiteProvider>
+        </Suspense>
+        {introDone ? null : <LaunchIntro onShown={hideNativeSplash} onDone={finishIntro} />}
+      </LayoutProvider>
     </GestureHandlerRootView>
   );
 }
@@ -70,39 +82,50 @@ function navigationTheme(theme: Theme) {
     colors: {
       ...base.colors,
       primary: theme.colors.primary,
-      background: theme.colors.background,
-      card: theme.colors.background,
-      text: theme.colors.text,
+      // Screens draw the forest themselves; this is what shows for an instant before they do.
+      background: theme.colors.sceneShade,
+      card: theme.colors.sceneShade,
+      text: theme.colors.onScene,
       border: theme.colors.border,
     },
     fonts: {
       regular: { fontFamily: theme.fonts.regular, fontWeight: '400' as const },
       medium: { fontFamily: theme.fonts.medium, fontWeight: '500' as const },
       bold: { fontFamily: theme.fonts.bold, fontWeight: '700' as const },
-      heavy: { fontFamily: theme.fonts.bold, fontWeight: '700' as const },
+      heavy: { fontFamily: theme.fonts.extrabold, fontWeight: '800' as const },
     },
   };
 }
 
 function Navigation() {
   const theme = useTheme();
+  const layout = useLayout();
   return (
     <ThemeProvider value={navigationTheme(theme)}>
-      <StatusBar style={theme.dark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerTitleStyle: { fontFamily: theme.fonts.bold },
-          headerBackButtonDisplayMode: 'minimal',
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: theme.colors.background },
-        }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="exam/new" options={{ presentation: 'modal', title: t.builder.title }} />
-        <Stack.Screen
-          name="image-viewer"
-          options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}
-        />
-      </Stack>
+      {/* Every screen is topped by the forest canopy at dusk, in both themes. */}
+      <StatusBar style="light" />
+      <BackdropProvider>
+        <Stack
+          screenOptions={{
+            // Never the route's file name: a screen without a title of its own shows none.
+            title: '',
+            headerTitleStyle: { fontFamily: theme.fonts.bold, fontSize: 17, color: theme.colors.onScene },
+            headerTintColor: theme.colors.onScene,
+            // The header floats over the forest; Screen lays a dusk under it so the title stays readable.
+            headerTransparent: true,
+            headerBackButtonDisplayMode: 'minimal',
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: theme.colors.sceneShade },
+          }}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* A sheet on a phone. On a tablet a sheet is a smaller window with a forest of its own inside the forest, so there it is a page. */}
+          <Stack.Screen name="exam/new" options={{ presentation: layout.roomy ? 'card' : 'modal', title: t.builder.title }} />
+          <Stack.Screen
+            name="image-viewer"
+            options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}
+          />
+        </Stack>
+      </BackdropProvider>
     </ThemeProvider>
   );
 }
@@ -112,7 +135,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const theme = useTheme();
   return (
     <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: theme.colors.background }}>
-      <EmptyState icon="warning" title={t.errors.title} message={t.errors.message} />
+      <EmptyState icon="warning" tone="warning" title={t.errors.title} message={t.errors.message} />
       {__DEV__ ? (
         <AppText variant="caption" color="danger" selectable>
           {error.message}

@@ -3,12 +3,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { catalog } from '@/catalog/catalog';
 import { queryKeys, useInvalidateProgress } from '@/db/queries';
+import { loadCardStates } from '@/features/flashcards/storage';
 import { randomId, randomSeed } from '@/lib/random';
 import { getSettings } from '@/settings/store';
 
-import { buildExamItems, reshuffle } from './materialize';
-import { createAttempt, deleteAttempt, listAttempts, loadAttempt } from './storage';
+import { buildExamItems, reshuffle, type WeaknessOf } from './materialize';
+import { createAttempt, deleteAttempt, listAttempts, loadAnswerHistory, loadAttempt } from './storage';
 import type { Attempt, ExamConfig, Outcome } from './types';
+import { weakness } from './weakness';
 
 /** An exam config built from the user's default exam settings. */
 export function defaultExamConfig(chapterIds: string[], overrides: Partial<ExamConfig> = {}): ExamConfig {
@@ -40,10 +42,21 @@ export function useCreateExam() {
   const invalidate = useInvalidateProgress();
   return useMutation({
     mutationFn: async ({ config, title }: { config: ExamConfig; title: string }) => {
-      const items = buildExamItems(catalog, config);
+      const startedAt = Date.now();
+      let weaknessOf: WeaknessOf | undefined;
+      if (config.focus === 'weak') {
+        const [states, history] = await Promise.all([loadCardStates(db), loadAnswerHistory(db)]);
+        weaknessOf = (sourceId, origin) =>
+          weakness({
+            schedule: origin === 'card' ? states.get(sourceId) : undefined,
+            history: history.get(sourceId),
+            now: startedAt,
+          });
+      }
+      const items = buildExamItems(catalog, config, weaknessOf);
       if (items.length === 0) return null;
       const id = randomId('e');
-      await createAttempt(db, { id, title, config, items, startedAt: Date.now() });
+      await createAttempt(db, { id, title, config, items, startedAt });
       return id;
     },
     onSuccess: invalidate,

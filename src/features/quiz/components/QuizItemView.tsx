@@ -14,7 +14,7 @@ import type { RichText } from '@/catalog/types';
 import { t } from '@/i18n/fa';
 import { useSettings } from '@/settings/store';
 import { RichContent } from '@/ui/rich/RichContent';
-import { AppText, Button, Icon, Pill, useTheme, type ColorName, type IconName, type PillTone } from '@/ui';
+import { AppText, Button, Icon, Pill, Surface, useLayout, useOnScene, useTheme, type ColorName, type IconName, type PillTone } from '@/ui';
 
 import { grade } from '../grading';
 import type { ChoiceItem, OpenItem, Outcome, QuizItem, QuizResponse, SelfGrade, TrueFalseItem } from '../types';
@@ -26,15 +26,27 @@ export interface QuizItemViewProps {
   response: QuizResponse | null;
   onChange?: (response: QuizResponse) => void;
   mode: QuizItemMode;
+  /** On a wide, low window (a tablet on its side): the question on one side and its answers beside it, both in view. */
+  sideBySide?: boolean;
 }
 
-export function QuizItemView({ item, response, onChange, mode }: QuizItemViewProps) {
+export function QuizItemView({ item, response, onChange, mode, sideBySide = false }: QuizItemViewProps) {
   const scale = useSettings((s) => s.textScale);
+  const layout = useLayout();
   const showResult = mode !== 'answering';
-  return (
-    <View style={styles.item}>
+  // Straight on the photograph (while the exam runs) the question gets paper of its own, and the choices lie
+  // under it as cards. Inside a card (the list of results) it is already on paper.
+  const onScene = useOnScene();
+  const prompt = (
+    <>
       {item.origin === 'card' ? <Pill label={t.exam.generated} icon="albums-outline" tone="neutral" /> : null}
       <RichContent blocks={item.prompt} scale={scale * 1.05} compact />
+      {/* The hint is about the question, so on the photograph it is written on the question's paper. */}
+      {onScene && isMulti(item) ? <Hint>{t.exam.multiHint}</Hint> : null}
+    </>
+  );
+  const answers = (
+    <>
       {item.kind === 'choice' ? <ChoiceBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
       {item.kind === 'truefalse' ? <TrueFalseBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
       {item.kind === 'open' ? <OpenBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
@@ -42,11 +54,41 @@ export function QuizItemView({ item, response, onChange, mode }: QuizItemViewPro
       {showResult && item.kind === 'open' && item.explanation.length > 0 ? (
         <Feedback outcome={null} explanation={item.explanation} />
       ) : null}
+    </>
+  );
+  if (onScene && sideBySide) {
+    return (
+      <View style={[styles.sides, { gap: layout.gutter }]}>
+        <Surface style={[styles.prompt, styles.flex]}>{prompt}</Surface>
+        <View style={[styles.item, styles.flex]}>{answers}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.item}>
+      {onScene ? <Surface style={styles.prompt}>{prompt}</Surface> : prompt}
+      {answers}
     </View>
   );
 }
 
 /* ------------------------------------------------------------------ */
+
+const isMulti = (item: QuizItem) => item.kind === 'choice' && item.correct.length > 1;
+
+/** A short line of guidance, written on paper. */
+function Hint({ children }: { children: string }) {
+  return (
+    <AppText variant="caption" color="textMuted">
+      {children}
+    </AppText>
+  );
+}
+
+/** The same line where there may be no paper under it: on the photograph it gets a chip of its own, or it would be lost among the leaves. */
+function Note({ children }: { children: string }) {
+  return useOnScene() ? <Pill label={children} tone="neutral" /> : <Hint>{children}</Hint>;
+}
 
 const LETTERS = ['الف', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح'];
 
@@ -89,14 +131,14 @@ function OptionRow({
         {
           borderColor: theme.colors[s.border],
           backgroundColor: theme.colors[s.bg],
-          borderRadius: theme.radius.md,
+          borderRadius: theme.radius.lg,
           opacity: pressed ? 0.75 : 1,
         },
       ]}>
       <View
         style={[
           styles.marker,
-          { borderRadius: multi ? 6 : 14, borderColor: theme.colors[s.border] },
+          { borderRadius: multi ? 9 : 15, borderColor: state === 'idle' ? theme.colors.borderStrong : theme.colors[s.border] },
           state !== 'idle' && state !== 'missed' && { backgroundColor: theme.colors[s.border] },
         ]}>
         {icon && state !== 'missed' ? (
@@ -115,7 +157,8 @@ function OptionRow({
 }
 
 function ChoiceBody({ item, response, onChange, mode }: QuizItemViewProps & { item: ChoiceItem }) {
-  const multi = item.correct.length > 1;
+  const multi = isMulti(item);
+  const onScene = useOnScene();
   const selected = response?.kind === 'choice' ? response.selected : [];
   const toggle = (index: number) => {
     if (!onChange) return;
@@ -135,11 +178,7 @@ function ChoiceBody({ item, response, onChange, mode }: QuizItemViewProps & { it
   };
   return (
     <View style={styles.options}>
-      {multi ? (
-        <AppText variant="caption" color="textMuted">
-          {t.exam.multiHint}
-        </AppText>
-      ) : null}
+      {multi && !onScene ? <Hint>{t.exam.multiHint}</Hint> : null}
       {item.options.map((option, index) => (
         <OptionRow
           key={index}
@@ -176,7 +215,7 @@ function TrueFalseBody({ item, response, onChange, mode }: QuizItemViewProps & {
           {
             borderColor: theme.colors[s.border],
             backgroundColor: theme.colors[s.bg],
-            borderRadius: theme.radius.md,
+            borderRadius: theme.radius.lg,
             opacity: pressed ? 0.75 : 1,
           },
         ]}>
@@ -207,15 +246,13 @@ function OpenBody({ item, response, onChange, mode }: QuizItemViewProps & { item
   }
   return (
     <Animated.View entering={FadeIn.duration(200)} style={styles.open}>
-      <View style={[styles.modelAnswer, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.md }]}>
+      <View style={[styles.modelAnswer, { backgroundColor: theme.colors.accentSoft, borderStartColor: theme.colors.accentBright, borderRadius: theme.radius.md }]}>
         <AppText variant="caption" weight="bold" color="textMuted">
           {t.exam.modelAnswer}
         </AppText>
         <RichContent blocks={item.answer} scale={scale * 0.95} compact />
       </View>
-      <AppText variant="caption" color="textMuted">
-        {t.exam.selfGradePrompt}
-      </AppText>
+      <Note>{t.exam.selfGradePrompt}</Note>
       <View style={styles.tfRow}>
         {SELF_GRADES.map((g) => {
           const active = graded === g.value;
@@ -229,7 +266,7 @@ function OpenBody({ item, response, onChange, mode }: QuizItemViewProps & { item
               style={({ pressed }) => [
                 styles.gradeButton,
                 {
-                  borderRadius: theme.radius.md,
+                  borderRadius: theme.radius.lg,
                   borderColor: active ? theme.colors[g.tone] : theme.colors.border,
                   backgroundColor: active ? theme.colors[g.soft] : theme.colors.surface,
                   opacity: pressed ? 0.75 : mode !== 'answering' && !active ? 0.5 : 1,
@@ -268,7 +305,7 @@ function Feedback({ outcome, explanation }: { outcome: Outcome | null; explanati
   return (
     <Animated.View
       entering={FadeIn.duration(200)}
-      style={[styles.feedback, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.md }]}>
+      style={[styles.feedback, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.lg }]}>
       {outcome ? <OutcomePill outcome={outcome} /> : null}
       {explanation.length > 0 ? (
         <View style={styles.explanation}>
@@ -285,14 +322,34 @@ function Feedback({ outcome, explanation }: { outcome: Outcome | null; explanati
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   item: { gap: 16 },
+  prompt: { gap: 12 },
+  sides: { flexDirection: 'row', alignItems: 'flex-start' },
   options: { gap: 10 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1.5 },
-  marker: { width: 28, height: 28, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 1.5, borderCurve: 'continuous' },
+  marker: { width: 30, height: 30, borderWidth: 1.5, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   tfRow: { flexDirection: 'row', gap: 10 },
-  tfButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderWidth: 1.5 },
+  tfButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 16,
+    borderWidth: 1.5,
+    borderCurve: 'continuous',
+  },
   open: { gap: 12 },
-  modelAnswer: { padding: 12, gap: 6 },
-  gradeButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderWidth: 1.5 },
-  feedback: { padding: 12, gap: 10 },
+  modelAnswer: { padding: 14, gap: 6, borderStartWidth: 4, borderCurve: 'continuous' },
+  gradeButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+    borderWidth: 1.5,
+    borderCurve: 'continuous',
+  },
+  feedback: { padding: 14, gap: 10, borderCurve: 'continuous' },
   explanation: { gap: 4 },
 });

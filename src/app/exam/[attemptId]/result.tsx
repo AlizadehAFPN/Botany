@@ -11,7 +11,7 @@ import { loadAttempt } from '@/features/quiz/storage';
 import type { Attempt, Outcome } from '@/features/quiz/types';
 import { t } from '@/i18n/fa';
 import { faDate, faDigits, faPercent } from '@/lib/format';
-import { AppText, Button, EmptyState, Loading, Screen, SectionHeader, StatTile, Surface, useTheme } from '@/ui';
+import { AppText, Button, EmptyState, HeroCard, Loading, Screen, SectionHeader, SunDial, Surface, useTheme, type ColorName } from '@/ui';
 
 export default function ResultScreen() {
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
@@ -31,7 +31,7 @@ export default function ResultScreen() {
         <Result attempt={attempt.data} />
       ) : (
         <Screen bottomInset>
-          <EmptyState icon="help-circle" title={t.common.notFound} message={t.common.notFoundMessage} />
+          <EmptyState icon="help-circle" title={t.common.notFound} message={t.common.notFoundMessage} tone="neutral" />
         </Screen>
       )}
     </>
@@ -44,7 +44,12 @@ function Result({ attempt }: { attempt: Attempt }) {
   const outcomes: Outcome[] = attempt.items.map((_, i) => attempt.answers.get(i)?.outcome ?? 'skipped');
   const result = score(outcomes);
   const mistakes = outcomes.filter((o) => o !== 'correct').length;
-  const color = result.ratio >= 0.8 ? 'success' : result.ratio >= 0.5 ? 'warning' : 'danger';
+  const parts: { outcome: Outcome; color: ColorName }[] = [
+    { outcome: 'correct', color: 'success' },
+    { outcome: 'partial', color: 'warning' },
+    { outcome: 'wrong', color: 'danger' },
+    { outcome: 'skipped', color: 'borderStrong' },
+  ];
 
   const retryMistakes = () =>
     retry.mutate(
@@ -79,31 +84,52 @@ function Result({ attempt }: { attempt: Attempt }) {
           />
         </View>
       }>
-      <Surface style={styles.hero}>
-        <AppText variant="label" color="textMuted" bidi align="center">
-          {attempt.title}
-        </AppText>
-        <View style={[styles.scoreCircle, { borderColor: theme.colors[color] }]}>
-          <AppText variant="display" weight="bold" color={color}>
+      <HeroCard pattern="rings" seed={3} style={styles.hero}>
+        <SunDial value={result.ratio} size={148} color={theme.colors.accentBright} trackColor="rgba(255, 255, 255, 0.22)" rays={40} weight={3}>
+          <AppText variant="display" weight="extrabold" color="onHero">
             {faPercent(result.ratio)}
           </AppText>
-        </View>
-        <AppText variant="caption" color="textMuted">
+        </SunDial>
+        <AppText variant="title" weight="bold" color="onHero" bidi align="center">
+          {attempt.title}
+        </AppText>
+        <AppText variant="caption" color="onHeroMuted">
           {faDate(attempt.finishedAt ?? attempt.startedAt)}
         </AppText>
         {mistakes === 0 ? (
-          <AppText weight="medium" color="success" align="center">
+          <AppText weight="medium" color="onHero" align="center">
             {t.result.perfect}
           </AppText>
         ) : null}
-      </Surface>
+      </HeroCard>
 
-      <View style={styles.stats}>
-        <StatTile icon="checkmark-circle" label={t.exam.outcome.correct} value={faDigits(result.counts.correct)} color="success" />
-        <StatTile icon="contrast" label={t.exam.outcome.partial} value={faDigits(result.counts.partial)} color="warning" />
-        <StatTile icon="close-circle" label={t.exam.outcome.wrong} value={faDigits(result.counts.wrong)} color="danger" />
-        <StatTile icon="ellipse-outline" label={t.exam.outcome.skipped} value={faDigits(result.counts.skipped)} color="textMuted" />
-      </View>
+      <Surface style={styles.breakdown}>
+        <View style={[styles.bar, { backgroundColor: theme.colors.surfaceMuted }]}>
+          {parts.map((part) =>
+            result.counts[part.outcome] > 0 ? (
+              <View
+                key={part.outcome}
+                style={[styles.barPart, { flex: result.counts[part.outcome], backgroundColor: theme.colors[part.color] }]}
+              />
+            ) : null,
+          )}
+        </View>
+        <View style={styles.stats}>
+          {parts.map((part) => (
+            <View key={part.outcome} style={styles.flex}>
+              <View style={styles.statValue}>
+                <View style={[styles.dot, { backgroundColor: theme.colors[part.color] }]} />
+                <AppText variant="title" weight="extrabold">
+                  {faDigits(result.counts[part.outcome])}
+                </AppText>
+              </View>
+              <AppText variant="caption" color="textMuted">
+                {t.exam.outcome[part.outcome]}
+              </AppText>
+            </View>
+          ))}
+        </View>
+      </Surface>
 
       <SectionHeader title={t.result.review} />
       {attempt.items.map((item, i) => (
@@ -124,16 +150,13 @@ function Result({ attempt }: { attempt: Attempt }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   footer: { flexDirection: 'row', gap: 10 },
-  hero: { alignItems: 'center', gap: 10, paddingVertical: 24 },
-  scoreCircle: {
-    width: 132,
-    height: 132,
-    borderRadius: 66,
-    borderWidth: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  hero: { alignItems: 'center', gap: 8, paddingVertical: 28 },
+  breakdown: { gap: 14 },
+  bar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2 },
+  barPart: { minWidth: 5, borderRadius: 2 },
   stats: { flexDirection: 'row', gap: 8 },
+  statValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   item: { gap: 12 },
   itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

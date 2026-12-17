@@ -1,0 +1,6 @@
+# بانک سوال این فصل (اختیاری). انواع: choice، truefalse، open.
+# id را ننویس؛ yarn content خودش اضافه می‌کند.
+
+- type: truefalse
+  prompt: یک جملهٔ درست یا نادرست.
+  answer: درست

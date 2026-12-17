@@ -31,6 +31,32 @@ export function sample<T>(items: readonly T[], count: number, rng: Rng = Math.ra
   return shuffle(items, rng).slice(0, Math.max(0, count));
 }
 
+/** Below this, a weight is raised to it: every item keeps some chance of being picked. */
+const MIN_WEIGHT = 1e-3;
+
+/**
+ * Picks up to `count` distinct items at random, each with a chance in proportion to its
+ * weight (Efraimidis–Spirakis), returned in random order.
+ */
+export function weightedSample<T>(
+  items: readonly T[],
+  count: number,
+  weight: (item: T) => number,
+  rng: Rng = Math.random,
+): T[] {
+  const keyed = items.map((item) => {
+    const w = weight(item);
+    // ln(u) / w for u in (0, 1]: the largest keys win; a heavier item tends to get a larger key.
+    const u = 1 - rng();
+    return { item, key: Math.log(u) / (Number.isFinite(w) ? Math.max(MIN_WEIGHT, w) : MIN_WEIGHT) };
+  });
+  keyed.sort((a, b) => b.key - a.key);
+  return shuffle(
+    keyed.slice(0, Math.max(0, count)).map((k) => k.item),
+    rng,
+  );
+}
+
 export function randomId(prefix = ''): string {
   const time = Date.now().toString(36);
   const rand = Math.floor(Math.random() * 36 ** 6)

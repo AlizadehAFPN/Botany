@@ -29,7 +29,7 @@ import { t } from '@/i18n/fa';
 import { containRect, labelAt, toImagePoint, type ContainRect } from '@/lib/figure';
 import { faDigits } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
-import { AppText, EmptyState, Icon, useTheme } from '@/ui';
+import { AppText, EmptyState, Icon, useLayout, useTheme } from '@/ui';
 import { containerDirection } from '@/ui/bidi';
 
 const MIN_SCALE = 1;
@@ -83,6 +83,15 @@ export default function ImageViewerScreen() {
   const [store] = useState(createFigureStore);
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const layout = useLayout();
+  const [panel, setPanel] = useState(0);
+  const [loaded, setLoaded] = useState<number | null>(null);
+
+  // A picture that would reach under the caption gets the room between the status bar and the caption
+  // instead: on a phone there is black to spare, on a tablet held sideways there is not.
+  const aspect = figure ? figure.width / figure.height : loaded;
+  const spare = aspect ? (layout.height - Math.min(layout.height, layout.width / aspect)) / 2 : panel;
+  const tight = panel > 0 && spare < panel;
 
   const width = useSharedValue(1);
   const height = useSharedValue(1);
@@ -218,7 +227,7 @@ export default function ImageViewerScreen() {
       {source ? (
         <GestureDetector gesture={gesture}>
           <Animated.View
-            style={styles.stage}
+            style={[styles.stage, tight ? { marginTop: insets.top, marginBottom: panel } : null]}
             onLayout={(e) => {
               const layout = e.nativeEvent.layout;
               width.value = layout.width;
@@ -232,6 +241,7 @@ export default function ImageViewerScreen() {
                 style={styles.fill}
                 accessibilityLabel={caption || undefined}
                 transition={150}
+                onLoad={(e) => setLoaded(e.source.width / e.source.height)}
               />
               {figure ? <FigureRing store={store} figure={figure} ringStyle={ringStyle} /> : null}
             </Animated.View>
@@ -239,7 +249,7 @@ export default function ImageViewerScreen() {
         </GestureDetector>
       ) : (
         <View style={[styles.missing, { backgroundColor: theme.colors.background }]}>
-          <EmptyState icon="image-outline" title={t.common.notFound} />
+          <EmptyState icon="image-outline" title={t.common.notFound} tone="neutral" />
         </View>
       )}
 
@@ -249,11 +259,14 @@ export default function ImageViewerScreen() {
         accessibilityRole="button"
         accessibilityLabel={t.common.close}
         style={[styles.close, { top: insets.top + 8, start: 16 }]}>
-        <Icon name="close" size={26} tint="#fff" />
+        <Icon name="close" size={22} tint="#fff" />
       </Pressable>
 
       {figure ? (
-        <View style={[styles.caption, styles.figurePanel, { paddingBottom: insets.bottom + 16 }]} pointerEvents="none">
+        <View
+          style={[styles.caption, styles.figurePanel, { paddingBottom: insets.bottom + 16 }]}
+          pointerEvents="none"
+          onLayout={(e) => setPanel(e.nativeEvent.layout.height)}>
           {caption ? (
             <AppText variant="caption" bidi align="center" style={styles.captionMuted}>
               {caption}
@@ -262,7 +275,10 @@ export default function ImageViewerScreen() {
           <FigureAnswer store={store} />
         </View>
       ) : caption ? (
-        <View style={[styles.caption, { paddingBottom: insets.bottom + 16 }]} pointerEvents="none">
+        <View
+          style={[styles.caption, { paddingBottom: insets.bottom + 16 }]}
+          pointerEvents="none"
+          onLayout={(e) => setPanel(e.nativeEvent.layout.height)}>
           <AppText bidi align="center" style={styles.captionText}>
             {caption}
           </AppText>
@@ -312,7 +328,7 @@ function FigureAnswer({ store }: { store: FigureStore }) {
       {selected ? (
         <>
           <View style={styles.badge}>
-            <AppText variant="label" weight="bold" style={styles.captionText}>
+            <AppText variant="label" weight="bold" style={styles.badgeText}>
               {faDigits(selected.n)}
             </AppText>
           </View>
@@ -342,7 +358,10 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    // Grey, not a white veil: it also has to show on a white picture that reaches the corner.
+    backgroundColor: 'rgba(60,60,60,0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.28)',
   },
   caption: {
     position: 'absolute',
@@ -354,9 +373,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   captionText: { color: '#fff' },
+  badgeText: { color: '#2B2006' },
   captionMuted: { color: 'rgba(255,255,255,0.75)' },
   figurePanel: { paddingTop: 14, gap: 10, backgroundColor: 'rgba(0,0,0,0.6)' },
   answer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 40 },
-  badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#3A73A8' },
-  ring: { position: 'absolute', borderColor: '#5B9BD5', backgroundColor: 'rgba(91, 155, 213, 0.22)' },
+  badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E3AE4A' },
+  ring: { position: 'absolute', borderColor: '#E3AE4A', backgroundColor: 'rgba(227, 174, 74, 0.24)' },
 });

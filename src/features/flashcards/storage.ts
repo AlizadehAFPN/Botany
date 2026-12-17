@@ -73,6 +73,15 @@ function saveReview(db: SQLiteDatabase, r: ReviewRecord): Promise<void> {
   });
 }
 
+/** Ids of the cards seen for the first time since `since` (one per first review), from any phone. */
+export async function newCardIdsSince(db: SQLiteDatabase, since: number): Promise<string[]> {
+  const rows = await db.getAllAsync<{ card_id: string }>(
+    'SELECT card_id FROM review_log WHERE reviewed_at >= ? AND was_new = 1',
+    since,
+  );
+  return rows.map((r) => r.card_id);
+}
+
 export interface ReviewStats {
   reviews: number;
   newCards: number;

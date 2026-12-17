@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { catalog } from '@/catalog/catalog';
 import { queryKeys, useInvalidateProgress } from '@/db/queries';
 
 import { loadChapterProgress, markChapterOpened, setChapterCompleted } from './storage';
@@ -31,13 +32,17 @@ export function useSetChapterCompleted() {
   });
 }
 
-/** The chapter opened most recently, for "continue reading". */
+/**
+ * The chapter opened most recently, for "continue reading". Only chapters this build has
+ * count: another phone may have opened a chapter of a course this one does not have yet.
+ */
 export function useLastOpenedChapter(): string | undefined {
   const progress = useChapterProgress();
   if (!progress.data) return undefined;
   let best: { id: string; at: number } | undefined;
   for (const p of progress.data.values()) {
-    if (p.openedAt != null && (!best || p.openedAt > best.at)) best = { id: p.chapterId, at: p.openedAt };
+    if (p.openedAt == null || !catalog.chapter(p.chapterId)) continue;
+    if (!best || p.openedAt > best.at) best = { id: p.chapterId, at: p.openedAt };
   }
   return best?.id;
 }

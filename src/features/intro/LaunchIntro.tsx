@@ -195,7 +195,7 @@ export function LaunchIntro({ onShown, onDone }: LaunchIntroProps) {
         accessibilityLabel={`${t.appName}. ${t.intro.skip}`}>
         <View style={styles.center} pointerEvents="none">
           <Animated.View style={[styles.glow, glowStyle]}>
-            <Image source={GLOW_IMAGE} style={styles.glow} tintColor={theme.colors.accent} />
+            <Image source={GLOW_IMAGE} style={styles.glow} tintColor={theme.colors.accentBright} />
           </Animated.View>
         </View>
 

@@ -1,12 +1,13 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n/fa';
-import { AppText, useTheme, type ColorName } from '@/ui';
+import { alpha } from '@/ui/color';
+import { AppText, PressableScale, smooth, useTheme, type ColorName } from '@/ui';
 
 import { nextReviewLabel } from '../labels';
 import { RATINGS, type CardSchedule, type Rating } from '../scheduler';
 
-const COLORS: Record<Rating, { fg: ColorName; bg: ColorName }> = {
+export const RATING_COLORS: Record<Rating, { fg: ColorName; bg: ColorName }> = {
   1: { fg: 'danger', bg: 'dangerSoft' },
   2: { fg: 'warning', bg: 'warningSoft' },
   3: { fg: 'success', bg: 'successSoft' },
@@ -27,32 +28,35 @@ export function RatingBar({ preview, now = 0, hint, onRate }: RatingBarProps) {
   const theme = useTheme();
   return (
     <View style={styles.wrap}>
-      <AppText variant="caption" color="textMuted" align="center">
+      <AppText variant="caption" weight="medium" color="textMuted" align="center" adaptive>
         {hint ?? t.review.howWell}
       </AppText>
       <View style={styles.row}>
         {RATINGS.map((rating) => {
-          const c = COLORS[rating];
+          const c = RATING_COLORS[rating];
+          const fg = theme.colors[c.fg];
           const when = preview ? nextReviewLabel(preview[rating], now) : null;
           return (
-            <Pressable
+            <PressableScale
               key={rating}
               onPress={() => onRate(rating)}
+              pressedScale={0.94}
               accessibilityRole="button"
               accessibilityLabel={when ? `${t.review.ratings[rating]}، ${when}` : t.review.ratings[rating]}
-              style={({ pressed }) => [
+              style={[
                 styles.button,
-                { backgroundColor: theme.colors[c.bg], borderRadius: theme.radius.md, opacity: pressed ? 0.7 : 1 },
+                smooth,
+                { backgroundColor: theme.colors[c.bg], borderColor: alpha(fg, theme.dark ? 0.3 : 0.2), borderRadius: theme.radius.lg },
               ]}>
-              <AppText variant="label" weight="bold" color={c.fg}>
+              <AppText variant="body" weight="bold" color={c.fg} numberOfLines={1}>
                 {t.review.ratings[rating]}
               </AppText>
               {when ? (
-                <AppText variant="caption" color={c.fg} numberOfLines={1}>
+                <AppText variant="caption" color={c.fg} numberOfLines={1} adjustsFontSizeToFit style={styles.when}>
                   {when}
                 </AppText>
               ) : null}
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>
@@ -61,7 +65,8 @@ export function RatingBar({ preview, now = 0, hint, onRate }: RatingBarProps) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8 },
+  wrap: { gap: 10 },
   row: { flexDirection: 'row', gap: 8 },
-  button: { flex: 1, alignItems: 'center', paddingVertical: 8, minHeight: 56, justifyContent: 'center' },
+  button: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 64, paddingVertical: 8, paddingHorizontal: 4, borderWidth: 1 },
+  when: { opacity: 0.85 },
 });

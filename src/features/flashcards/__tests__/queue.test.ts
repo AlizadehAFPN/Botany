@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { createRng } from '@/lib/random';
 
-import { buildQueue, comesBackInSession, countCards, isDue, nextDueTime, requeue } from '../queue';
+import { buildQueue, comesBackInSession, countCards, isDue, newCardBudgets, newCardsForToday, nextDueTime, requeue } from '../queue';
 import type { CardSchedule } from '../scheduler';
 
 const DAY = 86_400_000;
@@ -57,6 +57,46 @@ describe('buildQueue', () => {
   it('includes every card, shuffled, in "all" mode', () => {
     const queue = buildQueue({ cardIds: ids, states, now, mode: 'all', newLimit: 0, rng: createRng(1) });
     expect([...queue].sort()).toEqual(ids);
+  });
+});
+
+describe('a new-card allowance per course', () => {
+  // 'x…' cards belong to a course added later; the rest to the existing course.
+  const courseOf = (id: string) => (id.startsWith('x') ? 'new-course' : 'old-course');
+
+  it('gives each course its own allowance, so a new course never takes the old one\'s new cards', () => {
+    const cardIds = ['x1', 'x2', 'x3', 'e', 'f']; // the new course even sorts first
+    const newLimit = new Map([
+      ['old-course', 2],
+      ['new-course', 1],
+    ]);
+    expect(buildQueue({ cardIds, states, now, mode: 'due', newLimit, courseOf })).toEqual(['x1', 'e', 'f']);
+  });
+
+  it('behaves exactly like the single limit when there is one course', () => {
+    for (const n of [0, 1, 2, 10]) {
+      const perCourse = buildQueue({ cardIds: ids, states, now, mode: 'due', newLimit: new Map([['old-course', n]]), courseOf });
+      expect(perCourse).toEqual(buildQueue({ cardIds: ids, states, now, mode: 'due', newLimit: n }));
+    }
+  });
+
+  it('introduces no card of a course without an allowance, or of an unknown course', () => {
+    const newLimit = new Map([['old-course', 5]]);
+    expect(newCardsForToday({ cardIds: ['x1', 'e'], states, newLimit, courseOf })).toEqual(['e']);
+    expect(newCardsForToday({ cardIds: ['e'], states, newLimit, courseOf: () => undefined })).toEqual([]);
+  });
+
+  it('subtracts only the cards each course introduced today', () => {
+    const budgets = newCardBudgets(['old-course', 'new-course'], ['x1', 'x2', 'e', 'unknown-card'], 3, (id) =>
+      id === 'unknown-card' ? undefined : courseOf(id),
+    );
+    expect(budgets).toEqual(
+      new Map([
+        ['old-course', 2],
+        ['new-course', 1],
+      ]),
+    );
+    expect(newCardBudgets(['old-course'], ['a', 'b', 'c', 'd'], 3, courseOf).get('old-course')).toBe(0);
   });
 });
 

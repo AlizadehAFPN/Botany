@@ -3,14 +3,16 @@
  * (or a second language later) a one-file edit.
  */
 import type { CalloutVariant, CourseKind } from '@/catalog/types';
+import type { BackdropId } from '@/features/backdrop/photos';
 import { faDigits } from '@/lib/format';
+import type { BackdropMode } from '@/settings/store';
 
 export const t = {
   appName: 'Botany',
 
   intro: {
     /** Under the app name on the launch animation. */
-    tagline: 'یاخته به یاخته، برگ به برگ',
+    tagline: 'کاشت، داشت، برداشت',
     skip: 'برای رد شدن ضربه بزنید',
   },
 
@@ -42,6 +44,8 @@ export const t = {
     cards: (n: number) => `${faDigits(n)} کارت`,
     questions: (n: number) => `${faDigits(n)} سوال`,
     minutes: (n: number) => `${faDigits(n)} دقیقه`,
+    days: (n: number) => `${faDigits(n)} روز`,
+    of: (a: number, n: number) => `${faDigits(a)} از ${faDigits(n)}`,
     notFound: 'پیدا نشد',
     notFoundMessage: 'این مورد در محتوای فعلی وجود ندارد. شاید محتوا تغییر کرده باشد.',
   },
@@ -60,14 +64,37 @@ export const t = {
 
   today: {
     title: 'امروز',
-    reviewTitle: 'مرور فلش‌کارت‌ها',
+    reviewTitle: 'مرور امروز',
+    dueLabel: 'کارت آمادهٔ مرور',
+    newLabel: 'کارت جدید',
     dueNow: (n: number) => `${faDigits(n)} کارت آمادهٔ مرور`,
     newAvailable: (n: number) => `${faDigits(n)} کارت جدید`,
+    plusNew: (n: number) => `و ${faDigits(n)} کارت جدید`,
+    /** Under the percentage in the middle of the sun dial. */
+    dialCaption: 'از امروز',
+    caughtUpTitle: 'مرور امروز تمام شد',
     allCaughtUp: 'همهٔ مرورهای امروز انجام شده است.',
+    caughtUpMessage: (n: number) => `امروز ${faDigits(n)} کارت مرور کردی و همه‌چیز به‌روز است.`,
+    noCardsYet: 'هنوز فلش‌کارتی اضافه نشده است.',
     startReview: 'شروع مرور',
+    continueReview: 'ادامهٔ مرور',
+    freePractice: 'تمرین آزاد',
     reviewedToday: 'مرور امروز',
+    accuracy: 'پاسخ درست',
+    learned: 'کارت آموخته',
     streak: 'روز پیاپی',
+    streakDays: (n: number) => `${faDigits(n)} روز پیاپی`,
     examAverage: 'میانگین آزمون‌ها',
+    courses: 'درس‌ها',
+    upToDate: 'به‌روز',
+    field: 'مزرعهٔ مطالعه',
+    fieldHint: 'هر خانه یک روز است؛ هرچه سبزتر، مرور بیشتر.',
+    fieldSummary: (days: number, weeks: number) => `${faDigits(days)} روز مطالعه در ${faDigits(weeks)} هفتهٔ اخیر`,
+    fieldEmpty: 'با اولین مرور، اولین خانهٔ مزرعه‌ات سبز می‌شود.',
+    less: 'کم',
+    more: 'زیاد',
+    /** First letters of the days of the week, Saturday first. */
+    weekdays: ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'],
     continueReading: 'ادامهٔ مطالعه',
     unfinishedExam: 'آزمون نیمه‌تمام',
     resume: 'ادامه',
@@ -77,21 +104,51 @@ export const t = {
 
   library: {
     title: 'کتابخانه',
+    overview: (courses: number, chapters: number, cards: number) =>
+      `${faDigits(courses)} درس، ${faDigits(chapters)} فصل، ${faDigits(cards)} کارت`,
     read: 'خوانده‌شده',
+    chaptersRead: (read: number, total: number) => `${faDigits(read)} از ${faDigits(total)} فصل خوانده شده`,
     due: (n: number) => `${faDigits(n)} مرور`,
     reviewCourse: 'مرور کارت‌ها',
+    reviewCount: (n: number) => `مرور ${faDigits(n)} کارت`,
+    practiceCourse: 'تمرین آزاد',
     examCourse: 'آزمون از این درس',
     chaptersHeader: 'فصل‌ها',
+    about: 'دربارهٔ درس',
     source: 'منبع',
+    nextUp: 'بعدی',
+    stats: { chapters: 'فصل', cards: 'کارت', read: 'خوانده‌شده' },
+  },
+
+  /** How far a set of cards has grown. */
+  growth: {
+    title: 'رشد کارت‌ها',
+    seed: 'جدید',
+    sprout: 'در حال یادگیری',
+    grown: 'آموخته',
+  },
+
+  /** How much of a set of cards would be remembered now, from the review history. */
+  recall: {
+    recall: 'یادآوری',
+    recallHint: 'میانگینِ کارت‌های دیده‌شده',
+    readiness: 'آمادگی',
+    readinessHint: 'از همهٔ کارت‌ها',
+    explain: 'احتمال اینکه همین الان جواب کارت‌ها را به یاد بیاوری، از روی سابقهٔ مرورت.',
+    chapterMeta: (percent: string) => `یادآوری ${percent}`,
   },
 
   chapter: {
     flashcards: 'فلش‌کارت',
+    reviewCards: (n: number) => `مرور ${faDigits(n)} کارت این فصل`,
+    practiceCards: 'فلش‌کارت‌های این فصل',
     quiz: 'آزمونک',
-    markRead: 'خواندم',
+    readingTime: (n: number) => `${faDigits(n)} دقیقه مطالعه`,
+    markRead: 'این فصل را خواندم',
     markedRead: 'خوانده شد',
     noSummary: 'برای این فصل هنوز خلاصه‌ای نوشته نشده.',
     nextChapter: 'فصل بعد',
+    lastChapter: 'این آخرین فصل این درس بود.',
   },
 
   review: {
@@ -99,6 +156,9 @@ export const t = {
     cram: 'تمرین آزاد',
     practiceHint: 'تمرین آزاد است؛ برنامهٔ مرورت تغییر نمی‌کند.',
     showAnswer: 'نمایش جواب',
+    question: 'پرسش',
+    answer: 'پاسخ',
+    tapToReveal: 'برای دیدن پاسخ، روی کارت بزن',
     howWell: 'چقدر درست گفتی؟',
     ratings: { 1: 'دوباره', 2: 'سخت', 3: 'خوب', 4: 'آسان' } as Record<1 | 2 | 3 | 4, string>,
     progress: (i: number, n: number) => `${faDigits(i)} از ${faDigits(n)}`,
@@ -114,6 +174,8 @@ export const t = {
     noCards: 'این بخش هنوز فلش‌کارتی ندارد.',
     finishedTitle: 'آفرین! مرور تمام شد',
     finishedMessage: (n: number) => `${faDigits(n)} کارت مرور کردی.`,
+    sessionResult: 'نتیجهٔ این جلسه',
+    remaining: (n: number) => `${faDigits(n)} کارت مانده`,
     newBadge: 'جدید',
     learningBadge: 'در حال یادگیری',
   },
@@ -151,6 +213,13 @@ export const t = {
     feedback: 'نمایش جواب درست',
     feedbackImmediate: 'بعد از هر سوال',
     feedbackEnd: 'در پایان',
+    focus: 'انتخاب سوال‌ها',
+    focusRandom: 'تصادفی',
+    focusWeak: 'نقاط ضعف',
+    focusRandomHint: 'همهٔ سوال‌ها شانس برابر دارند.',
+    focusWeakHint:
+      'بیشتر از کارت‌هایی که احتمال فراموشی‌شان بیشتر است و سوال‌هایی که قبلاً اشتباه جواب داده‌ای؛ چیزهایی که هنوز ندیده‌ای کمتر می‌آیند.',
+    readiness: (percent: string) => `آمادگی تخمینی: ${percent} از کارت‌های این فصل‌ها`,
     start: 'شروع آزمون',
     nothingSelected: 'حداقل یک فصل و یک منبع انتخاب کن.',
     noQuestions: 'در فصل‌های انتخاب‌شده سوالی پیدا نشد.',
@@ -205,11 +274,20 @@ export const t = {
     appearance: 'ظاهر',
     theme: 'پوسته',
     themeOptions: { system: 'خودکار', light: 'روشن', dark: 'تیره' },
+    backdrop: 'عکس پس‌زمینه',
+    backdropModes: { rotate: 'چرخشی', fixed: 'ثابت' } satisfies Record<BackdropMode, string>,
+    backdropRotating: (name: string) => `چرخشی: هر روز یک جنگل تازه. امروز «${name}» است.`,
+    backdropFixed: (name: string) => `ثابت: همیشه «${name}». برای عوض شدن هرروزه، «چرخشی» را بزن.`,
+    /** Marks today's photograph among the thumbnails. */
+    backdropToday: 'امروز',
     textSize: 'اندازهٔ متن مطالعه',
     textSample: 'خاک، بستر زندگی است.',
     study: 'مطالعه',
     newPerDay: 'کارت جدید در روز',
-    newPerDayHint: 'تعداد کارت‌هایی که هر روز برای اولین بار می‌بینی.',
+    newPerDayHint: 'برای هر درس جدا: تعداد کارت‌هایی که هر روز از آن درس برای اولین بار می‌بینی.',
+    retention: 'هدف یادآوری',
+    retentionHint:
+      'هر کارت وقتی دوباره می‌آید که احتمال یادآوری‌اش به این عدد برسد. عدد بالاتر یعنی مرور بیشتر. از مرور بعدی هر کارت اعمال می‌شود.',
     haptics: 'لرزش هنگام پاسخ',
     examDefaults: 'پیش‌فرض آزمون',
     data: 'داده‌ها',
@@ -217,6 +295,7 @@ export const t = {
     contentStats: (courses: number, cards: number, questions: number) =>
       `${faDigits(courses)} درس، ${faDigits(cards)} کارت، ${faDigits(questions)} سوال`,
     appVersion: 'نسخهٔ برنامه',
+    version: (v: string) => `نسخهٔ ${v}`,
     resetProgress: 'پاک کردن همهٔ پیشرفت‌ها',
     resetConfirmTitle: 'همهٔ پیشرفت‌ها پاک شود؟',
     resetConfirmMessage: 'سابقهٔ مرور کارت‌ها، آزمون‌ها و فصل‌های خوانده‌شده برای همیشه پاک می‌شود. محتوا دست نمی‌خورد.',
@@ -224,6 +303,19 @@ export const t = {
       'سابقهٔ مرور کارت‌ها، آزمون‌ها و فصل‌های خوانده‌شده از این گوشی پاک می‌شود و همگام‌سازی این گوشی قطع می‌شود. پیشرفتِ روی سرور و گوشی‌های دیگر دست نمی‌خورد.',
     resetDone: 'پیشرفت‌ها پاک شد.',
   },
+
+  /** The photographs behind the app, by id. */
+  backdrops: {
+    'mossy-tree': 'درخت خزه‌پوش',
+    sunbeams: 'پرتو خورشید',
+    sunlit: 'جنگل آفتابی',
+    fern: 'سرخس',
+    'mossy-grove': 'بیشهٔ خزه‌ای',
+    misty: 'جنگل مه‌آلود',
+    boughs: 'شاخه‌های خزه‌پوش',
+    beech: 'جنگل راش',
+    dappled: 'سایه‌روشن',
+  } satisfies Record<BackdropId, string>,
 
   sync: {
     title: 'همگام‌سازی بین گوشی‌ها',

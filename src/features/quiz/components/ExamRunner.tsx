@@ -7,7 +7,7 @@ import { useInvalidateProgress } from '@/db/queries';
 import { t } from '@/i18n/fa';
 import { faClock } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
-import { AppText, Button, Icon, ProgressBar, Screen, useTheme } from '@/ui';
+import { AppText, Button, columnWidth, Icon, lowered, Pill, ProgressBar, Screen, useLayout, useTheme } from '@/ui';
 
 import { grade, isAnswered } from '../grading';
 import { finishAttempt, saveAnswer } from '../storage';
@@ -18,6 +18,9 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
   const db = useSQLiteContext();
   const invalidate = useInvalidateProgress();
   const theme = useTheme();
+  const layout = useLayout();
+  // A tablet on its side is wide and low: there the question sits beside its answers, and the buttons are as wide as one of the two.
+  const sideBySide = layout.size === 'expanded' && layout.width > layout.height;
   const total = attempt.items.length;
   const immediate = attempt.config.feedback === 'immediate';
 
@@ -120,7 +123,7 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
   const needsSubmit = immediate && !locked && item.kind === 'choice' && item.correct.length > 1;
 
   const footer = (
-    <View style={styles.footer}>
+    <View style={[styles.footer, sideBySide ? { width: (columnWidth(layout, 'wide') - layout.gutter) / 2 } : null]}>
       <Button
         label={t.common.previous}
         variant="outline"
@@ -172,27 +175,29 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
             ),
         }}
       />
-      <Screen bottomInset footer={footer}>
+      {/* On a tall tablet window the question starts a little lower, like a flashcard does. */}
+      <Screen bottomInset width={sideBySide ? 'wide' : 'reading'} footer={footer} contentStyle={{ paddingTop: lowered(layout) }}>
         <View style={styles.header}>
-          <AppText variant="label" weight="bold" style={styles.flex}>
-            {t.exam.questionOf(position + 1, total)}
-          </AppText>
+          <View style={styles.flex}>
+            <Pill label={t.exam.questionOf(position + 1, total)} tone="primary" />
+          </View>
           {remaining !== null ? (
             <View style={[styles.timer, { backgroundColor: remaining < 60_000 ? theme.colors.dangerSoft : theme.colors.surfaceMuted }]}>
               <Icon name="time-outline" size={15} color={remaining < 60_000 ? 'danger' : 'textMuted'} />
-              <AppText variant="label" weight="bold" color={remaining < 60_000 ? 'danger' : 'text'}>
+              <AppText variant="label" weight="bold" tabular color={remaining < 60_000 ? 'danger' : 'text'}>
                 {faClock(remaining)}
               </AppText>
             </View>
           ) : null}
         </View>
-        <ProgressBar value={(total - unanswered) / total} color="accent" />
+        <ProgressBar value={(total - unanswered) / total} height={7} />
         <QuizItemView
           key={position}
           item={item}
           response={response}
           onChange={onChange}
           mode={locked ? 'feedback' : 'answering'}
+          sideBySide={sideBySide}
         />
       </Screen>
     </>
@@ -202,6 +207,6 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  timer: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
-  footer: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
+  footer: { flexDirection: 'row', gap: 10, alignItems: 'center', alignSelf: 'center', width: '100%' },
 });

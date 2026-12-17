@@ -4,7 +4,7 @@
  */
 import type { Catalog } from '@/catalog/catalog';
 import type { Flashcard, Question, RichText } from '@/catalog/types';
-import { createRng, sample, shuffle, type Rng } from '@/lib/random';
+import { createRng, sample, shuffle, weightedSample, type Rng } from '@/lib/random';
 
 import type { ChoiceItem, ExamConfig, QuizItem } from './types';
 
@@ -100,7 +100,14 @@ export function examPool(catalog: Catalog, config: Pick<ExamConfig, 'chapterIds'
   };
 }
 
-export function buildExamItems(catalog: Catalog, config: ExamConfig): QuizItem[] {
+/** How much a question needs practice (0..1, higher = weaker), by its bank question or card id. */
+export type WeaknessOf = (sourceId: string, origin: 'bank' | 'card') => number;
+
+/**
+ * The questions of a new exam. A `weak` focus needs `weaknessOf` and picks each question
+ * with a chance in proportion to its weakness; otherwise every question has the same chance.
+ */
+export function buildExamItems(catalog: Catalog, config: ExamConfig, weaknessOf?: WeaknessOf): QuizItem[] {
   const rng = createRng(config.seed);
   const pool = examPool(catalog, config);
   // Distractors may come from anywhere in the courses involved, not only the chosen chapters.
@@ -109,9 +116,13 @@ export function buildExamItems(catalog: Catalog, config: ExamConfig): QuizItem[]
     .filter((c) => courseIds.has(c.id))
     .flatMap((c) => catalog.cardsIn(c.chapterIds));
 
-  const makers: (() => QuizItem)[] = [
-    ...pool.questions.map((q) => () => fromQuestion(q, rng)),
-    ...pool.cards.map((c) => () => fromCard(c, distractorPool, rng)),
+  const makers: { id: string; origin: 'bank' | 'card'; make: () => QuizItem }[] = [
+    ...pool.questions.map((q) => ({ id: q.id, origin: 'bank' as const, make: () => fromQuestion(q, rng) })),
+    ...pool.cards.map((c) => ({ id: c.id, origin: 'card' as const, make: () => fromCard(c, distractorPool, rng) })),
   ];
-  return sample(makers, config.count, rng).map((make) => make());
+  const picked =
+    config.focus === 'weak' && weaknessOf
+      ? weightedSample(makers, config.count, (m) => weaknessOf(m.id, m.origin), rng)
+      : sample(makers, config.count, rng);
+  return picked.map((m) => m.make());
 }
