@@ -8,7 +8,7 @@ node_modules/
 dist/
 web-build/
 expo-env.d.ts
-
+.env
 # Native
 .kotlin/
 *.orig.*
@@ -30,8 +30,13 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# env files: never keep credentials in the project (Expo loads these and EAS uploads them)
+.env
 .env*.local
+.dev.vars*
+
+# wrangler local state (server/sync)
+.wrangler/
 
 # typescript
 *.tsbuildinfo

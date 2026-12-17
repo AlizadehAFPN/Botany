@@ -1,0 +1,10 @@
+{
+  // Test files that run on Node built-ins (node:sqlite, node:http) and only under Jest.
+  // Named *.node.ts / *.node.test.ts so the app's tsconfig, which has no Node types, skips them.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["**/*.node.ts", "**/*.node.test.ts", "expo-env.d.ts"],
+  "exclude": ["node_modules", "scripts", "server", "ios", "android"]
+}

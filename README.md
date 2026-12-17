@@ -1,56 +1,67 @@
-# Welcome to your Expo app 👋
+# Botany
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+برنامهٔ موبایل آفلاین برای مرور خلاصهٔ درس‌ها و کتاب‌ها، فلش‌کارت با تکرار فاصله‌دار (FSRS)
+و ساخت آزمون چندگزینه‌ای و تشریحی. ساخته‌شده با Expo SDK 58، React Native و TypeScript.
 
-## Get started
+## امکانات
 
-1. Install dependencies
+- **کتابخانه**: درس‌ها و کتاب‌ها، فصل‌ها و خلاصهٔ هر فصل با متن غنی، جدول، جعبهٔ نکته و تصویر.
+- **فلش‌کارت**: سوال را می‌بینی، جواب را آشکار می‌کنی و می‌گویی چقدر درست گفتی
+  (دوباره / سخت / خوب / آسان). زمان مرور بعدی با الگوریتم FSRS تعیین می‌شود.
+- **آزمون**: از فصل‌های دلخواه، با سوال‌های بانک سوال و سوال‌های چندگزینه‌ای که خودکار از
+  فلش‌کارت‌ها ساخته می‌شوند؛ با زمان‌سنج اختیاری، نمایش جواب بعد از هر سوال یا در پایان،
+  کارنامه و «تکرار اشتباه‌ها».
+- **امروز**: کارت‌های آمادهٔ مرور، روزهای پیاپی، میانگین آزمون‌ها و ادامهٔ مطالعه.
+- کاملاً آفلاین؛ رابط فارسی و راست‌به‌چپ؛ پوستهٔ روشن و تیره؛ اندازهٔ متن قابل تنظیم.
 
-   ```bash
-   npm install
-   ```
+## اجرا
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+مدیر بسته‌های این پروژه **Yarn** است (فقط `yarn.lock`؛ npm استفاده نشود). `npx expo install` هم خودش Yarn را انتخاب می‌کند.
 
 ```bash
-npm run reset-project
+yarn install
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+```bash
+yarn content
+```
 
-### Other setup steps
+```bash
+npx expo run:ios
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+اولین بار `npx expo run:ios` (یا `npx expo run:android`) نسخهٔ توسعه را می‌سازد و روی شبیه‌ساز نصب
+می‌کند. برای راست‌به‌چپ کامل باید از همین نسخهٔ توسعه استفاده شود (Expo Go تنظیم RTL برنامه را
+اعمال نمی‌کند). دفعه‌های بعد کافی است:
 
-## Learn more
+```bash
+npx expo start --dev-client
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+اگر `pod install` با خطای کدگذاری متوقف شد، قبل از ساخت این را اجرا کن:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+```
 
-## Join the community
+## نوشتن محتوا
 
-Join our community of developers creating universal apps.
+محتوا در پوشهٔ [`content/`](content/README.md) با Markdown و YAML نوشته می‌شود و داخل برنامه
+قرار می‌گیرد. راهنمای کامل: [content/README.md](content/README.md).
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+yarn content:watch
+```
+
+## دستورها
+
+| دستور | کار |
+| --- | --- |
+| `yarn content` | بررسی و ساخت محتوا (`src/catalog/generated/`) |
+| `yarn content:watch` | ساخت خودکار محتوا هنگام تغییر فایل‌ها |
+| `yarn run check` | همهٔ بررسی‌ها: محتوا، TypeScript، lint و تست‌ها (`run` لازم است؛ `yarn check` دستور داخلی خود Yarn است) |
+| `yarn test` | تست‌ها |
+
+## ساختار کد
+
+توضیح معماری و راه افزودن قابلیت‌های تازه: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -16,5 +16,17 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.node.ts",
+    "**/*.node.test.ts",
+    "scripts",
+    "server",
+    "ios",
+    "android",
+    "babel.config.js",
+    "metro.config.js",
+    "jest.config.js"
   ]
 }

@@ -1,0 +1,15 @@
+{
+  "name": "botany-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "botany-sync",
+      // Filled in by `wrangler d1 create botany-sync`. An id is not a credential.
+      "database_id": "c2dd2913-81cf-4624-bf3c-3ed984e3da33",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

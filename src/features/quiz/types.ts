@@ -1,0 +1,69 @@
+import type { RichText } from '@/catalog/types';
+
+/**
+ * A question as it appears in an exam. It is a self-contained snapshot (stored
+ * with the attempt), so history stays readable even after the content changes.
+ *
+ * To add a new kind: add it here, then handle it in grading.ts, materialize.ts
+ * and components/QuizItemView.tsx — TypeScript will point at every switch that needs it.
+ */
+interface QuizItemBase {
+  /** Id of the bank question, or of the flashcard it was generated from. */
+  sourceId: string;
+  origin: 'bank' | 'card';
+  chapterId: string;
+  prompt: RichText;
+  explanation: RichText;
+}
+
+export type ChoiceItem = QuizItemBase & { kind: 'choice'; options: RichText[]; correct: number[] };
+export type TrueFalseItem = QuizItemBase & { kind: 'truefalse'; answer: boolean };
+export type OpenItem = QuizItemBase & { kind: 'open'; answer: RichText };
+
+export type QuizItem = ChoiceItem | TrueFalseItem | OpenItem;
+export type QuizItemKind = QuizItem['kind'];
+
+export type SelfGrade = 'correct' | 'partial' | 'wrong';
+
+export type QuizResponse =
+  | { kind: 'choice'; selected: number[] }
+  | { kind: 'truefalse'; value: boolean }
+  | { kind: 'open'; selfGrade: SelfGrade };
+
+export type Outcome = 'correct' | 'partial' | 'wrong' | 'skipped';
+
+export interface ExamConfig {
+  chapterIds: string[];
+  count: number;
+  sources: { bank: boolean; cards: boolean };
+  /** Minutes; 0 means no limit. */
+  timeLimit: number;
+  /** Show right/wrong after each question, or only at the end. */
+  feedback: 'immediate' | 'end';
+  seed: number;
+  /** Set when the exam re-asks the mistakes of an earlier attempt. */
+  retryOf?: string;
+}
+
+export interface AnswerRecord {
+  response: QuizResponse | null;
+  outcome: Outcome;
+  answeredAt: number;
+}
+
+export interface AttemptSummary {
+  id: string;
+  title: string;
+  startedAt: number;
+  finishedAt: number | null;
+  score: number | null;
+  correctCount: number | null;
+  total: number;
+  answeredCount: number;
+}
+
+export interface Attempt extends AttemptSummary {
+  config: ExamConfig;
+  items: QuizItem[];
+  answers: Map<number, AnswerRecord>;
+}
