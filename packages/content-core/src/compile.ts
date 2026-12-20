@@ -87,7 +87,7 @@ export type QuestionSource =
       shuffle: boolean;
     })
   | (QuestionSourceBase & { type: 'truefalse'; answer: boolean })
-  | (QuestionSourceBase & { type: 'open'; answer: string });
+  | (QuestionSourceBase & { type: 'open'; answer: string; key?: string[] });
 
 /** The numbered badges of one figure image. */
 export interface FigureSource {
@@ -284,7 +284,12 @@ export function compileCourse(source: CourseSource, ctx: CompileContext): Compil
           questions.push({ ...base, type: 'truefalse', answer: q.answer });
           break;
         case 'open':
-          questions.push({ ...base, type: 'open', answer: md(q.answer, ch.assetDir, file, `${where} answer`, ref) });
+          questions.push({
+            ...base,
+            type: 'open',
+            answer: md(q.answer, ch.assetDir, file, `${where} answer`, ref),
+            ...(q.key ? { key: q.key.map((p, i) => md(p, ch.assetDir, file, `${where} key point ${i + 1}`, ref)) } : {}),
+          });
           break;
       }
       chapter.questionIds.push(q.id);

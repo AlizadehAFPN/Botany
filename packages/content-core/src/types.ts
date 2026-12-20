@@ -181,6 +181,8 @@ export interface TrueFalseQuestion extends QuestionBase {
 export interface OpenQuestion extends QuestionBase {
   type: 'open';
   answer: RichText;
+  /** The mark key: the points a full answer makes, ticked one by one when marking. Absent when the question has none. */
+  key?: RichText[];
 }
 
 export type Question = ChoiceQuestion | TrueFalseQuestion | OpenQuestion;

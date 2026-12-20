@@ -92,6 +92,9 @@ export const cardSchema = z.strictObject({
 });
 export type CardFile = z.infer<typeof cardSchema>;
 
+/** Most points one written question's mark key may have. */
+export const MAX_KEY_POINTS = 12;
+
 const questionBase = {
   id: itemId,
   prompt: markdown,
@@ -122,7 +125,13 @@ export const questionSchema = z.discriminatedUnion('type', [
       }
     }),
   z.strictObject({ ...questionBase, type: z.literal('truefalse'), answer: z.boolean() }),
-  z.strictObject({ ...questionBase, type: z.literal('open'), answer: markdown }),
+  z.strictObject({
+    ...questionBase,
+    type: z.literal('open'),
+    answer: markdown,
+    /** The mark key: the points a full answer makes, each ticked on its own when marking. */
+    key: z.array(markdown).min(2, 'a mark key needs at least 2 points').max(MAX_KEY_POINTS, `a mark key has at most ${MAX_KEY_POINTS} points`).optional(),
+  }),
 ]);
 export type QuestionFile = z.infer<typeof questionSchema>;
 

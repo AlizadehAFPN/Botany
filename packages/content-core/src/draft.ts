@@ -68,7 +68,7 @@ export interface DraftQuestion {
   type: QuestionType;
   prompt: string;
   explanation: string | null;
-  /** Choice questions only. */
+  /** Choice questions: their options. Open questions: the points of their mark key, or null when they have none. */
   options: string[] | null;
   /** choice: 1-based option number or numbers · truefalse: boolean · open: Markdown answer. */
   answer: number | number[] | boolean | string;
@@ -184,6 +184,7 @@ export function draftToSource(draft: DraftCourse, problems: Problems): { source:
           tags: q.tags,
           answer: q.answer,
           ...(q.type === 'choice' ? { options: q.options ?? [], shuffle: q.shuffle } : {}),
+          ...(q.type === 'open' && q.options?.length ? { key: q.options } : {}),
         });
         if (!parsed.success) {
           formatIssues(parsed.error).forEach((m) => problems.error(label, `${where} ${m}`, q.id));
@@ -293,7 +294,7 @@ export function sourceToDraft(source: CourseSource, position: number, images: Ma
       type: q.type,
       prompt: q.prompt,
       explanation: q.explanation ?? null,
-      options: q.type === 'choice' ? q.options : null,
+      options: q.type === 'choice' ? q.options : q.type === 'open' ? (q.key ?? null) : null,
       answer: q.answer,
       shuffle: q.type === 'choice' ? q.shuffle : true,
       tags: q.tags,
