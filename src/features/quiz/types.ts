@@ -18,7 +18,8 @@ interface QuizItemBase {
 
 export type ChoiceItem = QuizItemBase & { kind: 'choice'; options: RichText[]; correct: number[] };
 export type TrueFalseItem = QuizItemBase & { kind: 'truefalse'; answer: boolean };
-export type OpenItem = QuizItemBase & { kind: 'open'; answer: RichText };
+/** A written question. `key`, when there is one, lists the points a full answer makes; the answer is then marked by ticking them. */
+export type OpenItem = QuizItemBase & { kind: 'open'; answer: RichText; key?: RichText[] };
 
 export type QuizItem = ChoiceItem | TrueFalseItem | OpenItem;
 export type QuizItemKind = QuizItem['kind'];
@@ -28,7 +29,8 @@ export type SelfGrade = 'correct' | 'partial' | 'wrong';
 export type QuizResponse =
   | { kind: 'choice'; selected: number[] }
   | { kind: 'truefalse'; value: boolean }
-  | { kind: 'open'; selfGrade: SelfGrade };
+  /** `ticks`: the key points the answer made (indexes into the item's key), when it was marked by them. */
+  | { kind: 'open'; selfGrade: SelfGrade; ticks?: number[] };
 
 export type Outcome = 'correct' | 'partial' | 'wrong' | 'skipped';
 
@@ -51,6 +53,8 @@ export interface ExamConfig {
   seed: number;
   /** Set when the exam re-asks the mistakes of an earlier attempt. */
   retryOf?: string;
+  /** Set on a mock exam («امتحان آزمایشی»): the scope of the volume it was made for, e.g. `book:<course>:jozve`. */
+  mock?: string;
 }
 
 export interface AnswerRecord {
@@ -62,6 +66,8 @@ export interface AnswerRecord {
 export interface AttemptSummary {
   id: string;
   title: string;
+  /** The volume's scope, for a mock exam (ExamConfig.mock); null for any other exam. */
+  mock: string | null;
   startedAt: number;
   finishedAt: number | null;
   score: number | null;

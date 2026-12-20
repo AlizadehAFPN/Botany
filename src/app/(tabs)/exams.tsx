@@ -6,7 +6,8 @@ import { useAttempts, useDeleteAttempt } from '@/features/quiz/hooks';
 import type { AttemptSummary } from '@/features/quiz/types';
 import { TabActions } from '@/features/shell/TabActions';
 import { t } from '@/i18n/fa';
-import { faDate, faPercent } from '@/lib/format';
+import { outOf20 } from '@/features/quiz/grading';
+import { faDate } from '@/lib/format';
 import {
   AppText,
   Button,
@@ -122,7 +123,7 @@ function AttemptRow({ attempt, onDelete }: { attempt: AttemptSummary; onDelete: 
                 {t.today.resume}
               </AppText>
             ) : attempt.score != null ? (
-              <Pill label={faPercent(attempt.score)} tone={scoreTone(attempt.score)} />
+              <Pill label={t.exam.outOf20(outOf20(attempt.score))} tone={scoreTone(attempt.score)} />
             ) : null}
             <Pressable
               onPress={onDelete}

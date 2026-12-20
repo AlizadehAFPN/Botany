@@ -16,7 +16,7 @@ import { useSettings } from '@/settings/store';
 import { RichContent } from '@/ui/rich/RichContent';
 import { AppText, Button, Icon, Pill, Surface, useLayout, useOnScene, useTheme, type ColorName, type IconName, type PillTone } from '@/ui';
 
-import { grade } from '../grading';
+import { grade, keyOf, pointsOf, tickResponse } from '../grading';
 import type { ChoiceItem, OpenItem, Outcome, QuizItem, QuizResponse, SelfGrade, TrueFalseItem } from '../types';
 
 export type QuizItemMode = 'answering' | 'feedback' | 'review';
@@ -49,7 +49,8 @@ export function QuizItemView({ item, response, onChange, mode, sideBySide = fals
     <>
       {item.kind === 'choice' ? <ChoiceBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
       {item.kind === 'truefalse' ? <TrueFalseBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
-      {item.kind === 'open' ? <OpenBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
+      {item.kind === 'open' && keyOf(item) ? <KeyedBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
+      {item.kind === 'open' && !keyOf(item) ? <OpenBody item={item} response={response} onChange={onChange} mode={mode} /> : null}
       {showResult && item.kind !== 'open' ? <Feedback outcome={grade(item, response)} explanation={item.explanation} /> : null}
       {showResult && item.kind === 'open' && item.explanation.length > 0 ? (
         <Feedback outcome={null} explanation={item.explanation} />
@@ -284,6 +285,137 @@ function OpenBody({ item, response, onChange, mode }: QuizItemViewProps & { item
   );
 }
 
+/**
+ * A written question with a mark key. The answer is written on paper first; opening the key
+ * counts as having answered (with nothing ticked yet), then each key point the answer made is
+ * ticked, and the grade follows from them. The full answer stays a tap away under the key.
+ */
+function KeyedBody({ item, response, onChange, mode }: QuizItemViewProps & { item: OpenItem }) {
+  const theme = useTheme();
+  const scale = useSettings((s) => s.textScale);
+  const key = keyOf(item) ?? [];
+  const marked = response?.kind === 'open' ? response : null;
+  const ticks = new Set(marked?.ticks ?? []);
+  const answering = mode === 'answering';
+  const [revealed, setRevealed] = useState(marked !== null || !answering);
+  const [full, setFull] = useState(false);
+  const points = pointsOf(item, response);
+
+  if (!revealed) {
+    return (
+      <View style={styles.open}>
+        <Note>{t.exam.keyHint}</Note>
+        <Button
+          label={t.exam.showKey}
+          icon="key-outline"
+          variant="tonal"
+          onPress={() => {
+            setRevealed(true);
+            onChange?.(tickResponse([], key.length));
+          }}
+        />
+      </View>
+    );
+  }
+  const toggle = (index: number) => {
+    const next = ticks.has(index) ? [...ticks].filter((i) => i !== index) : [...ticks, index];
+    onChange?.(tickResponse(next, key.length));
+  };
+  // While marking, the count only counts; once marked, it is coloured like the outcome.
+  const tally = answering || !points ? 'primary' : points.got === points.of ? 'success' : points.got > 0 ? 'warning' : 'danger';
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={styles.open}>
+      <View style={[styles.keyHeader, { backgroundColor: theme.colors.accentSoft, borderRadius: theme.radius.md }]}>
+        <Icon name="key-outline" size={18} color="accent" />
+        <View style={styles.flex}>
+          <AppText variant="label" weight="bold">
+            {t.exam.markKey}
+          </AppText>
+          {answering ? (
+            <AppText variant="caption" color="textMuted">
+              {t.exam.tickPrompt}
+            </AppText>
+          ) : null}
+        </View>
+        {points ? (
+          <AppText variant="label" weight="bold" color={tally}>
+            {t.exam.pointsOf(points.got, points.of)}
+          </AppText>
+        ) : null}
+      </View>
+      <View style={styles.options}>
+        {key.map((point, index) => (
+          <KeyPointRow
+            key={index}
+            content={point}
+            state={ticks.has(index) ? (answering ? 'selected' : 'correct') : answering ? 'idle' : 'missedPoint'}
+            onPress={answering ? () => toggle(index) : undefined}
+          />
+        ))}
+      </View>
+      <Button
+        label={full ? t.exam.hideFullAnswer : t.exam.fullAnswer}
+        icon={full ? 'chevron-up' : 'document-text-outline'}
+        variant="ghost"
+        size="sm"
+        onPress={() => setFull((f) => !f)}
+      />
+      {full ? (
+        <Animated.View
+          entering={FadeIn.duration(200)}
+          style={[
+            styles.modelAnswer,
+            { backgroundColor: theme.colors.surfaceMuted, borderStartColor: theme.colors.borderStrong, borderRadius: theme.radius.md },
+          ]}>
+          <RichContent blocks={item.answer} scale={scale * 0.95} compact />
+        </Animated.View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+type PointState = 'idle' | 'selected' | 'correct' | 'missedPoint';
+
+const POINT_STYLE: Record<PointState, { border: ColorName; bg: ColorName; mark: ColorName }> = {
+  idle: { border: 'border', bg: 'surface', mark: 'borderStrong' },
+  selected: { border: 'primary', bg: 'primarySoft', mark: 'primary' },
+  correct: { border: 'success', bg: 'successSoft', mark: 'success' },
+  missedPoint: { border: 'border', bg: 'surface', mark: 'danger' },
+};
+
+/** One point of a mark key, as a box to tick; once marked, a ticked point is green and a missed one carries a red cross. */
+function KeyPointRow({ content, state, onPress }: { content: RichText; state: PointState; onPress?: () => void }) {
+  const theme = useTheme();
+  const scale = useSettings((s) => s.textScale);
+  const s = POINT_STYLE[state];
+  const filled = state === 'selected' || state === 'correct';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: filled, disabled: !onPress }}
+      accessibilityHint={state === 'missedPoint' ? t.exam.missedPoint : undefined}
+      style={({ pressed }) => [
+        styles.option,
+        {
+          borderColor: theme.colors[s.border],
+          backgroundColor: theme.colors[s.bg],
+          borderRadius: theme.radius.lg,
+          opacity: pressed ? 0.75 : 1,
+        },
+      ]}>
+      <View style={[styles.marker, { borderRadius: 8, borderColor: theme.colors[s.mark] }, filled && { backgroundColor: theme.colors[s.mark] }]}>
+        {filled ? <Icon name="checkmark" size={18} tint={theme.colors.surface} /> : null}
+        {state === 'missedPoint' ? <Icon name="close" size={18} color="danger" /> : null}
+      </View>
+      <View style={[styles.flex, state === 'missedPoint' && styles.missed]}>
+        <RichContent blocks={content} scale={scale * 0.95} compact />
+      </View>
+    </Pressable>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 
 const OUTCOME_UI: Record<Outcome, { tone: PillTone; icon: IconName }> = {
@@ -339,6 +471,8 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
   },
   open: { gap: 12 },
+  keyHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderCurve: 'continuous' },
+  missed: { opacity: 0.6 },
   modelAnswer: { padding: 14, gap: 6, borderStartWidth: 4, borderCurve: 'continuous' },
   gradeButton: {
     flex: 1,

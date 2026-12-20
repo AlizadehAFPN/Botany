@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { encodeScope } from '@/catalog/scope';
 import { useCatalog } from '@/catalog/store';
 import type { Course } from '@/catalog/types';
 import { useNow } from '@/db/queries';
@@ -12,10 +13,12 @@ import { ChapterTimeline } from '@/features/library/components/ChapterTimeline';
 import { GrowthCard } from '@/features/library/components/GrowthCard';
 import { VolumeReadingCard } from '@/features/library/components/VolumeReadingCard';
 import { courseGlyph } from '@/features/library/courseArt';
-import { volumeOf, volumeParts, volumeReading, type Volume } from '@/features/library/shelf';
+import { volumeOf, volumeParts, volumeReading, volumeScope, type Volume } from '@/features/library/shelf';
+import { MockExamCard } from '@/features/quiz/components/MockExamCard';
 import { useChapterProgress } from '@/features/reader/hooks';
 import { chaptersToRead } from '@/features/reader/next';
 import { t } from '@/i18n/fa';
+import { features } from '@/lib/features';
 import { AppText, EmptyState, Pill, ProgressBar, scaled, Screen, SectionHeader, Sheet, useLayout, useTheme } from '@/ui';
 
 /**
@@ -61,6 +64,10 @@ export default function BookScreen() {
           <AppText variant="caption" color="textMuted" align="center">
             {t.book.allRead}
           </AppText>
+        ) : null}
+        {/* The exam is the professor's, so its mock is made from the professor's notes; reading comes first. */}
+        {features.exams && volume.kind === 'jozve' ? (
+          <MockExamCard chapterIds={volume.chapterIds} scope={encodeScope(volumeScope(volume))} title={volume.title} />
         ) : null}
         {parts.map((part, i) => (
           <View key={part.title ?? i} style={styles.section}>

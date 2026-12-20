@@ -21,7 +21,7 @@ export function fromQuestion(q: Question, rng: Rng): QuizItem {
     case 'truefalse':
       return { ...base, kind: 'truefalse', answer: q.answer };
     case 'open':
-      return { ...base, kind: 'open', answer: q.answer };
+      return { ...base, kind: 'open', answer: q.answer, ...(q.key?.length ? { key: q.key } : {}) };
   }
 }
 

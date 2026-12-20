@@ -5,7 +5,7 @@
 import type { BookKind, CalloutVariant, CourseKind } from '@/catalog/types';
 import type { BackdropId } from '@/features/backdrop/photos';
 import type { EditErrorKind } from '@/features/editing/api';
-import { faDigits } from '@/lib/format';
+import { faDigits, faNumber } from '@/lib/format';
 import type { BackdropMode } from '@/settings/store';
 
 export const t = {
@@ -201,6 +201,23 @@ export const t = {
     allRead: 'همهٔ فصل‌های این جلد را خوانده‌ای.',
   },
 
+  /** The mock exam: the professor's kind of exam, tried at home. */
+  mock: {
+    title: 'امتحان آزمایشی',
+    about: 'مثل امتحان استاد: سوال تشریحی، با زمان، نمره از ۲۰.',
+    plan: (questions: number, chapters: number, minutes: number) =>
+      `${faDigits(questions)} سوال از ${faDigits(chapters)} فصلِ خوانده‌شده، ${faDigits(minutes)} دقیقه`,
+    start: 'شروع امتحان آزمایشی',
+    resume: 'ادامهٔ امتحان آزمایشی',
+    notYet: 'سوال‌ها از فصل‌هایی می‌آیند که «خواندم» زده‌ای. اول یک فصل را بخوان.',
+    last: 'آخرین نمره',
+    confirmTitle: 'امتحان آزمایشی',
+    confirmMessage: (questions: number, minutes: number) =>
+      `${faDigits(questions)} سوال تشریحی، ${faDigits(minutes)} دقیقه. جواب هر سوال را روی کاغذ بنویس، بعد کلید نمره را باز کن و نکته‌هایی را که نوشته بودی تیک بزن. نمره آخر امتحان می‌آید.`,
+    go: 'شروع',
+    examTitle: (volume: string) => `امتحان آزمایشی · ${volume}`,
+  },
+
   /** How far a set of cards has grown. */
   growth: {
     title: 'وضعیت کارت‌ها',
@@ -389,6 +406,19 @@ export const t = {
     yourAnswer: 'جواب تو',
     generated: 'ساخته‌شده از فلش‌کارت',
     outcome: { correct: 'درست', partial: 'نیمه‌درست', wrong: 'نادرست', skipped: 'بی‌پاسخ' },
+    // A written question with a mark key: the answer is written first, then marked point by point.
+    showKey: 'نمایش کلید نمره',
+    keyHint: 'اول جوابت را روی کاغذ بنویس، بعد کلید را باز کن.',
+    markKey: 'کلید نمره',
+    tickPrompt: 'هر نکته‌ای را که در جوابت بود تیک بزن.',
+    pointsOf: (got: number, of: number) => `${faDigits(got)} از ${faDigits(of)} نکته`,
+    missedPoint: 'جاافتاده',
+    fullAnswer: 'پاسخ کامل',
+    hideFullAnswer: 'بستن پاسخ کامل',
+    submitMarks: 'ثبت نمره',
+    /** A grade out of 20, as exams are marked: "۱۴٫۵ از ۲۰". */
+    outOf20: (mark: number) => `${faNumber(mark, 2)} از ۲۰`,
+    ofTwenty: 'از ۲۰',
   },
 
   result: {

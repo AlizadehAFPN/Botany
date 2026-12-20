@@ -17,6 +17,7 @@ import { StudyFieldCard } from '@/features/stats/components/StudyFieldCard';
 import { useExamAverage, useStreak } from '@/features/stats/hooks';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
+import { outOf20 } from '@/features/quiz/grading';
 import { faDigits, faPercent } from '@/lib/format';
 import {
   AppText,
@@ -199,7 +200,7 @@ function Exams() {
             average.data != null ? (
               // A pill keeps to the top of its row; the box centres it on the row's two lines.
               <View>
-                <Pill label={faPercent(average.data)} tone="info" />
+                <Pill label={t.exam.outOf20(outOf20(average.data))} tone="info" />
               </View>
             ) : undefined
           }

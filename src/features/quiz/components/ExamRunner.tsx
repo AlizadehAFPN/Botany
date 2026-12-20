@@ -9,10 +9,19 @@ import { faClock } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { AppText, Button, columnWidth, Icon, lowered, Pill, ProgressBar, Screen, useLayout, useTheme } from '@/ui';
 
-import { grade, isAnswered } from '../grading';
+import { grade, isAnswered, keyOf } from '../grading';
 import { finishAttempt, saveAnswer } from '../storage';
-import type { Attempt, QuizResponse } from '../types';
+import type { Attempt, QuizItem, QuizResponse } from '../types';
 import { QuizItemView } from './QuizItemView';
+
+/**
+ * Whether an answer is given in steps and waits for a button before it counts (in an exam that
+ * shows right and wrong at once): a choice with more than one right option, or a written answer
+ * marked point by point against its key.
+ */
+function waitsForSubmit(item: QuizItem): boolean {
+  return (item.kind === 'choice' && item.correct.length > 1) || keyOf(item) !== null;
+}
 
 export function ExamRunner({ attempt }: { attempt: Attempt }) {
   const db = useSQLiteContext();
@@ -48,7 +57,7 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
   const finish = async () => {
     if (finishing.current) return;
     finishing.current = true;
-    // In immediate mode a multi-answer selection is only saved on "submit"; keep it anyway.
+    // In immediate mode an answer given in steps is only saved on "submit"; keep it anyway.
     if (immediate) {
       const pending = [...responses].filter(([pos, value]) => !submitted.has(pos) && isAnswered(value));
       await Promise.all(pending.map(([pos, value]) => persist(pos, value)));
@@ -94,9 +103,8 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
       void persist(position, value);
       return;
     }
-    // Single-answer questions are submitted on tap; multi-answer ones wait for the button.
-    const isMulti = item.kind === 'choice' && item.correct.length > 1;
-    if (!isMulti) submit(position, value);
+    // Single-answer questions are submitted on tap; answers given in steps wait for the button.
+    if (!waitsForSubmit(item)) submit(position, value);
     else haptics.tap();
   };
 
@@ -120,7 +128,7 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
     ]);
 
   const isLast = position === total - 1;
-  const needsSubmit = immediate && !locked && item.kind === 'choice' && item.correct.length > 1;
+  const needsSubmit = immediate && !locked && waitsForSubmit(item);
 
   const footer = (
     <View style={[styles.footer, sideBySide ? { width: (columnWidth(layout, 'wide') - layout.gutter) / 2 } : null]}>
@@ -134,7 +142,7 @@ export function ExamRunner({ attempt }: { attempt: Attempt }) {
       <View style={styles.flex}>
         {needsSubmit ? (
           <Button
-            label={t.exam.submit}
+            label={keyOf(item) ? t.exam.submitMarks : t.exam.submit}
             disabled={!isAnswered(response)}
             onPress={() => response && submit(position, response)}
             fullWidth

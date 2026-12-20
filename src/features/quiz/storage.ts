@@ -4,7 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { parseJson } from '@/db/database';
 import { withWriteLock } from '@/db/writeLock';
 
-import { grade, score } from './grading';
+import { grade, scoreAnswers } from './grading';
 import type { AnswerRecord, Attempt, AttemptSummary, ExamConfig, Outcome, QuizItem, QuizResponse } from './types';
 import type { AnswerHistory } from './weakness';
 
@@ -19,6 +19,7 @@ interface AttemptRow {
   correct_count: number | null;
   total: number;
   answered: number;
+  mock: string | null;
 }
 
 interface AnswerRow {
@@ -29,7 +30,8 @@ interface AnswerRow {
 }
 
 const SUMMARY_COLUMNS = `a.id, a.title, a.started_at, a.finished_at, a.score, a.correct_count, a.total,
-  (SELECT COUNT(*) FROM exam_answer e WHERE e.attempt_id = a.id AND e.outcome != 'skipped') AS answered`;
+  (SELECT COUNT(*) FROM exam_answer e WHERE e.attempt_id = a.id AND e.outcome != 'skipped') AS answered,
+  json_extract(a.config, '$.mock') AS mock`;
 
 function toSummary(row: Omit<AttemptRow, 'config' | 'items'>): AttemptSummary {
   return {
@@ -41,6 +43,7 @@ function toSummary(row: Omit<AttemptRow, 'config' | 'items'>): AttemptSummary {
     correctCount: row.correct_count,
     total: row.total,
     answeredCount: row.answered,
+    mock: typeof row.mock === 'string' ? row.mock : null,
   };
 }
 
@@ -119,8 +122,7 @@ export async function saveAnswer(
 export async function finishAttempt(db: SQLiteDatabase, id: string, finishedAt: number): Promise<void> {
   const attempt = await loadAttempt(db, id);
   if (!attempt || attempt.finishedAt) return;
-  const outcomes = [...attempt.answers.values()].map((a) => a.outcome);
-  const result = score(outcomes, attempt.items.length);
+  const result = scoreAnswers(attempt.items, (i) => attempt.answers.get(i)?.response);
   await db.runAsync(
     'UPDATE exam_attempt SET finished_at = ?, score = ?, correct_count = ? WHERE id = ?',
     finishedAt,

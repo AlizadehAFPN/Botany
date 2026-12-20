@@ -6,12 +6,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { queryKeys } from '@/db/queries';
 import { OutcomePill, QuizItemView } from '@/features/quiz/components/QuizItemView';
-import { score } from '@/features/quiz/grading';
+import { outOf20, scoreAnswers } from '@/features/quiz/grading';
 import { useRetryMistakes } from '@/features/quiz/hooks';
 import { loadAttempt } from '@/features/quiz/storage';
 import type { Attempt, Outcome } from '@/features/quiz/types';
 import { t } from '@/i18n/fa';
-import { faDate, faDigits, faPercent } from '@/lib/format';
+import { faDate, faDigits, faNumber } from '@/lib/format';
 import {
   AppText,
   Button,
@@ -58,7 +58,7 @@ function Result({ attempt }: { attempt: Attempt }) {
   const theme = useTheme();
   const retry = useRetryMistakes();
   const outcomes: Outcome[] = attempt.items.map((_, i) => attempt.answers.get(i)?.outcome ?? 'skipped');
-  const result = score(outcomes);
+  const result = scoreAnswers(attempt.items, (i) => attempt.answers.get(i)?.response);
   const mistakes = outcomes.filter((o) => o !== 'correct').length;
   // After an exam the mistakes are what is worth reading again: one tap leaves only them.
   const [filter, setFilter] = useState<Filter>('all');
@@ -106,8 +106,12 @@ function Result({ attempt }: { attempt: Attempt }) {
       }>
       <HeroCard pattern="rings" seed={3} style={styles.hero}>
         <SunDial value={result.ratio} size={148} color={theme.colors.accentBright} trackColor="rgba(255, 255, 255, 0.22)" rays={40} weight={3}>
+          {/* Graded out of 20, as the exam itself is. */}
           <AppText variant="display" weight="extrabold" color="onHero">
-            {faPercent(result.ratio)}
+            {faNumber(outOf20(result.ratio), 2)}
+          </AppText>
+          <AppText variant="caption" weight="bold" color="onHeroMuted">
+            {t.exam.ofTwenty}
           </AppText>
         </SunDial>
         <AppText variant="title" weight="bold" color="onHero" bidi align="center">
@@ -162,17 +166,21 @@ function Result({ attempt }: { attempt: Attempt }) {
           onChange={setFilter}
         />
       ) : null}
-      {shown.map(({ item, i }) => (
-        <Surface key={i} style={styles.item}>
-          <View style={styles.itemHeader}>
-            <AppText variant="label" weight="bold" color="textMuted" style={styles.flex}>
-              {t.exam.questionOf(i + 1, attempt.items.length)}
-            </AppText>
-            <OutcomePill outcome={outcomes[i]} />
-          </View>
-          <QuizItemView item={item} response={attempt.answers.get(i)?.response ?? null} mode="review" />
-        </Surface>
-      ))}
+      {shown.map(({ item, i }) => {
+        // A keyed answer's points («۳ از ۴ نکته») head its key, below.
+        const response = attempt.answers.get(i)?.response ?? null;
+        return (
+          <Surface key={i} style={styles.item}>
+            <View style={styles.itemHeader}>
+              <AppText variant="label" weight="bold" color="textMuted" style={styles.flex}>
+                {t.exam.questionOf(i + 1, attempt.items.length)}
+              </AppText>
+              <OutcomePill outcome={outcomes[i]} />
+            </View>
+            <QuizItemView item={item} response={response} mode="review" />
+          </Surface>
+        );
+      })}
     </Screen>
   );
 }
