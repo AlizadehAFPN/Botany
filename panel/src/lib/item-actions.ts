@@ -1,6 +1,8 @@
 "use server";
 
 /** Flashcards and questions. Ids are made by the server and never change: progress is stored against them. */
+import { MAX_KEY_POINTS } from "@core/schema";
+
 import type { ActionResult } from "./action-result";
 import { ApiError, api, type ItemKind } from "./server/api";
 import { attempt, badField, checkItemId, checkSlug, orNull, tagList, text } from "./server/attempt";
@@ -49,7 +51,8 @@ export async function saveCard(courseId: string, chapterId: string, id: string |
 export type QuestionInput =
   | { type: "choice"; prompt: string; explanation: string; tags: string[]; options: string[]; correct: number[]; shuffle: boolean }
   | { type: "truefalse"; prompt: string; explanation: string; tags: string[]; answer: boolean }
-  | { type: "open"; prompt: string; explanation: string; tags: string[]; answer: string };
+  /** `key`: the mark key, the points a full answer makes (none, or 2 to 12). */
+  | { type: "open"; prompt: string; explanation: string; tags: string[]; answer: string; key: string[] };
 
 export async function saveQuestion(courseId: string, chapterId: string, id: string | null, input: QuestionInput): Promise<ActionResult<{ id: string }>> {
   await requireAdmin();
@@ -76,9 +79,13 @@ export async function saveQuestion(courseId: string, chapterId: string, id: stri
         if (typeof input.answer !== "boolean") badField("answer");
         fields = { ...base, type: "truefalse" as const, options: null, answer: input.answer, shuffle: true };
         break;
-      case "open":
-        fields = { ...base, type: "open" as const, options: null, answer: markdown(input.answer, "answer"), shuffle: true };
+      case "open": {
+        // An open question's mark key travels in `options`, as in the content files' drafts.
+        const key = (Array.isArray(input.key) ? input.key : []).map((p) => text(p, MARKDOWN)).filter(Boolean);
+        if (key.length === 1 || key.length > MAX_KEY_POINTS) badField("key");
+        fields = { ...base, type: "open" as const, options: key.length ? key : null, answer: markdown(input.answer, "answer"), shuffle: true };
         break;
+      }
       default:
         badField("type");
     }

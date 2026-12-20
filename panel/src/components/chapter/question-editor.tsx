@@ -1,6 +1,7 @@
 "use client";
 
 import type { DraftChapter, DraftQuestion, QuestionType } from "@core/draft";
+import { MAX_KEY_POINTS } from "@core/schema";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -22,7 +23,7 @@ import { ItemNumber, TagInput } from "./item-parts";
 export const QUESTION_TYPES: { value: QuestionType; label: string; hint: string }[] = [
   { value: "choice", label: "چندگزینه‌ای", hint: "یک یا چند گزینهٔ درست" },
   { value: "truefalse", label: "درست یا نادرست", hint: "یک جمله که درست است یا غلط" },
-  { value: "open", label: "تشریحی", hint: "جواب را به یاد می‌آورد، بعد جواب تو را می‌بیند و خودش نمره می‌دهد" },
+  { value: "open", label: "تشریحی", hint: "جواب را می‌نویسد، بعد با کلید نمره (یا جواب کامل) خودش نمره می‌دهد" },
 ];
 
 interface Values {
@@ -36,6 +37,8 @@ interface Values {
   shuffle: boolean;
   truth: boolean | null;
   answer: string;
+  /** Open questions: the mark key's points. */
+  key: string[];
 }
 
 function fromQuestion(q: DraftQuestion | null, type: QuestionType): Values {
@@ -45,11 +48,13 @@ function fromQuestion(q: DraftQuestion | null, type: QuestionType): Values {
     prompt: q?.prompt ?? "",
     explanation: q?.explanation ?? "",
     tags: q?.tags ?? [],
-    options: q?.options?.length ? q.options : ["", "", "", ""],
+    // An open question's `options` are its mark key, not choices.
+    options: q?.type !== "open" && q?.options?.length ? q.options : ["", "", "", ""],
     correct: q?.type === "choice" ? (Array.isArray(answer) ? answer : typeof answer === "number" ? [answer] : []).map((n) => n - 1) : [],
     shuffle: q?.shuffle ?? true,
     truth: typeof answer === "boolean" ? answer : null,
     answer: typeof answer === "string" ? answer : "",
+    key: q?.type === "open" && q.options?.length ? q.options : [],
   };
 }
 
@@ -68,9 +73,12 @@ function toInput(v: Values): { input: QuestionInput } | { problem: string } {
     case "truefalse":
       if (v.truth === null) return { problem: "بگو جمله درست است یا نادرست." };
       return { input: { ...base, type: "truefalse", answer: v.truth } };
-    case "open":
+    case "open": {
       if (!v.answer.trim()) return { problem: "جواب درست را بنویس." };
-      return { input: { ...base, type: "open", answer: v.answer } };
+      const key = v.key.map((p) => p.trim()).filter(Boolean);
+      if (key.length === 1) return { problem: "کلید نمره دست‌کم دو نکته می‌خواهد (یا آن یک نکته را بردار)." };
+      return { input: { ...base, type: "open", answer: v.answer, key } };
+    }
   }
 }
 
@@ -311,6 +319,78 @@ export function QuestionEditor({
             onSubmit={submit}
             placeholder="همان جوابی که بعد از جواب دادن نشان داده می‌شود"
           />
+        </Field>
+      )}
+
+      {values.type === "open" && (
+        <Field>
+          <FieldLabel>کلید نمره (اختیاری)</FieldLabel>
+          <FieldDescription>
+            نکته‌هایی که یک جواب کامل باید بگوید، هر کدام جدا. در اپ، بعد از نوشتن جواب، هر نکته‌ای را که گفته بود تیک می‌زند و نمره از روی آن‌ها حساب می‌شود.
+          </FieldDescription>
+          {values.key.length > 0 && (
+            <ol className="space-y-2">
+              {values.key.map((point, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md border-2 text-xs font-medium text-muted-foreground">
+                    {faNumber(i + 1)}
+                  </span>
+                  <textarea
+                    dir="auto"
+                    rows={1}
+                    value={point}
+                    onChange={(e) =>
+                      set(
+                        "key",
+                        values.key.map((x, j) => (j === i ? e.target.value : x)),
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        submit();
+                      }
+                    }}
+                    placeholder={`نکتهٔ ${faNumber(i + 1)}`}
+                    autoFocus={added && i === values.key.length - 1}
+                    aria-label={`نکتهٔ ${faNumber(i + 1)} از کلید نمره`}
+                    className="field-sizing-content min-h-9 min-w-0 flex-1 resize-none rounded-lg border bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() =>
+                      set(
+                        "key",
+                        values.key.filter((_, j) => j !== i),
+                      )
+                    }
+                    aria-label={`برداشتن نکتهٔ ${faNumber(i + 1)}`}
+                  >
+                    <XIcon />
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          )}
+          {values.key.length < MAX_KEY_POINTS && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setAdded(true);
+                  // An empty key starts with two points: a key needs at least two.
+                  set("key", values.key.length === 0 ? ["", ""] : [...values.key, ""]);
+                }}
+              >
+                <PlusIcon />
+                {values.key.length === 0 ? "کلید نمره" : "نکته"}
+              </Button>
+            </div>
+          )}
         </Field>
       )}
 

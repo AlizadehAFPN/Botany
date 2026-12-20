@@ -30,10 +30,17 @@ export const metadata = { title: "آزمون" };
 type QuizItem = { sourceId: string; prompt: RichTextValue; explanation: RichTextValue } & (
   | { kind: "choice"; options: RichTextValue[]; correct: number[] }
   | { kind: "truefalse"; answer: boolean }
-  | { kind: "open"; answer: RichTextValue }
+  | { kind: "open"; answer: RichTextValue; key?: RichTextValue[] }
 );
 
-type QuizResponse = { kind: "choice"; selected: number[] } | { kind: "truefalse"; value: boolean } | { kind: "open"; selfGrade: "correct" | "partial" | "wrong" };
+type QuizResponse =
+  | { kind: "choice"; selected: number[] }
+  | { kind: "truefalse"; value: boolean }
+  | { kind: "open"; selfGrade: "correct" | "partial" | "wrong"; ticks?: number[] };
+
+/** A score (0..1) as a grade out of 20, to the nearest quarter, as the app shows it. */
+const outOf20 = (ratio: number) => Math.round(Math.min(1, Math.max(0, ratio)) * 80) / 4;
+const quarters = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 });
 
 const OUTCOME: Record<Outcome, { label: string; icon: typeof CircleCheckIcon; tone: string }> = {
   correct: { label: "درست", icon: CircleCheckIcon, tone: "bg-success-soft text-success" },
@@ -98,7 +105,12 @@ async function Exam({ params }: { params: PageProps<"/people/[accountId]/exams/[
       />
       <div className="space-y-6">
         <div className="grid gap-4 @lg/main:grid-cols-2 @4xl/main:grid-cols-4">
-          <StatCard icon={AwardIcon} label="نمره" value={exam.score === null ? "—" : faPercent(exam.score)} hint="نیمه‌درست نیم امتیاز دارد" />
+          <StatCard
+            icon={AwardIcon}
+            label="نمره"
+            value={exam.score === null ? "—" : `${quarters.format(outOf20(exam.score))} از ۲۰`}
+            hint={exam.score === null ? "نیمه‌درست نیم امتیاز دارد" : `${faPercent(exam.score)} · سوال با کلید: به اندازهٔ نکته‌ها`}
+          />
           <StatCard icon={TargetIcon} label="درست" value={`${faNumber(counts.correct)} از ${faNumber(items.length)}`} hint={`${faNumber(counts.partial)} نیمه‌درست`} tone="blue" />
           <StatCard icon={ListChecksIcon} label="نادرست و بی‌پاسخ" value={faNumber(counts.wrong + counts.skipped)} hint={`${faNumber(counts.skipped)} بی‌پاسخ`} tone="clay" />
           <StatCard
@@ -185,6 +197,38 @@ function ItemAnswer({ item, response }: { item: QuizItem; response: QuizResponse
     );
   }
   const grade = response?.kind === "open" ? response.selfGrade : null;
+  if (item.key?.length) {
+    const ticks = new Set(response?.kind === "open" ? (response.ticks ?? []) : []);
+    const marked = response?.kind === "open" && response.ticks !== undefined;
+    return (
+      <div className="space-y-2 text-sm">
+        <ul className="grid gap-2">
+          {item.key.map((point, i) => (
+            <li
+              key={i}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg border px-3 py-2",
+                ticks.has(i) ? "border-success/50 bg-success-soft" : marked && "border-destructive/30",
+              )}
+            >
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                {ticks.has(i) ? <CheckIcon className="size-4 text-success" /> : marked ? <XIcon className="size-4 text-destructive" /> : null}
+              </span>
+              <RichText value={point} className="min-w-0 flex-1 leading-6" />
+            </li>
+          ))}
+        </ul>
+        <p className="text-muted-foreground">
+          سوال تشریحی با کلید نمره؛ خودش تیک زده:{" "}
+          <strong className="text-foreground">{marked ? `${faNumber(ticks.size)} از ${faNumber(item.key.length)} نکته` : "بی‌پاسخ"}</strong>
+        </p>
+        <details className="rounded-lg border px-3 py-2">
+          <summary className="cursor-pointer text-xs text-muted-foreground select-none">پاسخ کامل</summary>
+          <RichText value={item.answer} className="mt-2" />
+        </details>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2 text-sm">
       <div className="rounded-lg border px-3 py-2">
