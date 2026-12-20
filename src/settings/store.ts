@@ -49,7 +49,9 @@ export const DEFAULT_SETTINGS: Settings = {
   textScale: 1,
   // The app is for constant review, so new cards are let in generously.
   newCardsPerDay: 100,
-  examDates: {},
+  // The plant course's exam is known, so a phone that starts fresh studies toward it as well. Removing
+  // the date on the exam dates page sticks: a saved (even empty) list replaces this one.
+  examDates: { [PLANT_COURSE_ID]: PLANT_EXAM_DATE },
   desiredRetention: DEFAULT_RETENTION,
   haptics: true,
   examQuestionCount: 10,
@@ -86,8 +88,8 @@ export const useSettings = create<SettingsStore>()(
         const saved = (persisted ?? {}) as Partial<Settings>;
         // v2: the default new cards per day went from 20 to 100. Raise a saved value still at the old default.
         if (version < 2 && saved.newCardsPerDay === 20) saved.newCardsPerDay = DEFAULT_SETTINGS.newCardsPerDay;
-        // v3: exam dates. The plant course's exam (28 Dey 1405) was known when they arrived.
-        if (version < 3 && !saved.examDates) saved.examDates = { [PLANT_COURSE_ID]: PLANT_EXAM_DATE };
+        // v3: exam dates. Settings saved before them get the default ones (the plant course's exam, 28 Dey 1405).
+        if (version < 3 && !saved.examDates) saved.examDates = { ...DEFAULT_SETTINGS.examDates };
         return saved as SettingsStore;
       },
       // Fill in settings added after the user's data was saved.
