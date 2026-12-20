@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": [
+    "fra1"
+  ],
+  "installCommand": "npm ci && ln -sfn \"$PWD/node_modules\" ../packages/content-core/node_modules"
+}

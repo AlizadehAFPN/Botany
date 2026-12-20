@@ -1,0 +1,10 @@
+# Vercel deploys only the admin panel (Root Directory: panel) and the shared
+# content code it compiles courses with. Everything else stays on this computer.
+/*
+!panel
+!packages
+panel/node_modules
+panel/.next
+panel/.env*
+panel/tsconfig.tsbuildinfo
+packages/*/node_modules

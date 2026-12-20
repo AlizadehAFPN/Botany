@@ -9,9 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.morur.app",
+      "bundleIdentifier": "com.botany.app",
+      "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "CFBundleDevelopmentRegion": "fa",
         "ExpoLocalization_forcesRTL": true,
         "CFBundleLocalizations": [
@@ -28,12 +30,14 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.morur.app"
+      "package": "com.botany.app",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/with-release-signing",
       "expo-router",
       [
         "expo-splash-screen",

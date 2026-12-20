@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import type { Block, FigureLabel, FigureLabels } from '@/catalog/types';
 import { t } from '@/i18n/fa';
 import { containRect, labelAt, toImagePoint, type ContainRect } from '@/lib/figure';
@@ -26,6 +26,7 @@ type ImageBlock = Extract<Block, { type: 'image' }>;
 const TALLEST = 520;
 
 export function InteractiveFigure({ block, figure }: { block: ImageBlock; figure: FigureLabels }) {
+  const catalog = useCatalog();
   const theme = useTheme();
   const source = catalog.image(block.asset);
   const [rect, setRect] = useState<ContainRect | null>(null);

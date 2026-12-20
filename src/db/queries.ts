@@ -8,7 +8,6 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { notifyProgressChanged } from './changes';
 
 export const queryKeys = {
   progress: ['progress'] as const,
@@ -21,15 +20,14 @@ export const queryKeys = {
   activity: ['progress', 'activity'] as const,
   dailyReviews: (since: number) => ['progress', 'daily-reviews', since] as const,
   examAverage: ['progress', 'exam-average'] as const,
+  /** The courses one can study, and which ones this phone does (not progress: sync and joining change it). */
+  courses: ['courses'] as const,
 };
 
-/** Call after the user changes their progress: refreshes every screen and lets sync send the change. */
+/** Call after the user changes their progress: refreshes every screen. */
 export function useInvalidateProgress() {
   const queryClient = useQueryClient();
-  return useCallback(() => {
-    notifyProgressChanged();
-    return queryClient.invalidateQueries({ queryKey: queryKeys.progress });
-  }, [queryClient]);
+  return useCallback(() => queryClient.invalidateQueries({ queryKey: queryKeys.progress }), [queryClient]);
 }
 
 /**

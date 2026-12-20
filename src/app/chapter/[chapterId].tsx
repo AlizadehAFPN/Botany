@@ -1,17 +1,20 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import { chapterLabel } from '@/catalog/labels';
 import { encodeScope } from '@/catalog/scope';
 import { useNow } from '@/db/queries';
+import { openAsk, useAskFocus } from '@/features/ask/focus';
 import { useCardCounts, useNewCardsToday, useRecall } from '@/features/flashcards/hooks';
 import { courseArt } from '@/features/library/courseArt';
 import { defaultExamConfig, useCreateExam } from '@/features/quiz/hooks';
 import { useChapterProgress, useMarkChapterOpened, useSetChapterCompleted } from '@/features/reader/hooks';
+import { isGlossary } from '@/features/reader/next';
 import { readingMinutes } from '@/features/reader/readingTime';
+import { decodeTarget } from '@/features/search/passages';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
 import { faPercent } from '@/lib/format';
@@ -24,11 +27,13 @@ import {
   Button,
   EmptyState,
   Icon,
+  IconTile,
   Ornament,
   Pill,
   columnWidth,
   Screen,
   Sheet,
+  Stepper,
   Surface,
   useHeaderInset,
   useLayout,
@@ -37,12 +42,18 @@ import {
 } from '@/ui';
 
 export default function ChapterScreen() {
-  const { chapterId } = useLocalSearchParams<{ chapterId: string }>();
+  const catalog = useCatalog();
+  // `focus`: the place to open at, when the chapter is opened from an answer in search.
+  const { chapterId, focus } = useLocalSearchParams<{ chapterId: string; focus?: string }>();
+  const target = useMemo(() => decodeTarget(focus), [focus]);
   const chapter = catalog.chapter(chapterId);
   const course = chapter ? catalog.course(chapter.courseId) : undefined;
   const part = chapter ? catalog.partOf(chapter.id) : undefined;
   const theme = useTheme();
   const textScale = useSettings((s) => s.textScale);
+  const updateSettings = useSettings((s) => s.update);
+  // The text-size control, opened from the header: the size is changed where the text is read.
+  const [sizing, setSizing] = useState(false);
   const now = useNow();
   const counts = useCardCounts(chapter ? [chapter.id] : [], now);
   const fresh = useNewCardsToday(chapter ? [chapter.id] : [], now) ?? 0;
@@ -60,6 +71,7 @@ export default function ChapterScreen() {
   useEffect(() => {
     if (chapter) markOpened(chapter.id);
   }, [chapter, markOpened]);
+  useAskFocus(chapter ? { kind: 'chapter', chapterId: chapter.id } : null);
 
   if (!chapter) {
     return (
@@ -71,13 +83,16 @@ export default function ChapterScreen() {
 
   const done = progress.data?.get(chapter.id)?.completedAt != null;
   const siblings = course?.chapterIds ?? [];
-  const next = catalog.chapter(siblings[siblings.indexOf(chapter.id) + 1] ?? '');
+  // The chapter to read on to: the glossary is not one, so the link passes over it.
+  const next = catalog.chapter(siblings.slice(siblings.indexOf(chapter.id) + 1).find((id) => !isGlossary(id)) ?? '');
   const hasCards = chapter.cardIds.length > 0;
   const hasQuiz = features.exams && (chapter.questionIds.length > 0 || hasCards);
   const waiting = (counts?.due ?? 0) + fresh;
   const minutes = readingMinutes(chapter.summary);
   const art = course ? courseArt(course) : undefined;
   const tint = art ? (theme.dark ? art.onDark : art.onLight) : theme.colors.primary;
+
+  const askHere = () => openAsk({ kind: 'chapter', chapterId: chapter.id });
 
   const toggleDone = () => {
     if (!done) haptics.success();
@@ -102,13 +117,14 @@ export default function ChapterScreen() {
     hasCards || hasQuiz ? (
       <View style={styles.footer}>
         {hasCards ? (
+          // With nothing waiting the button goes straight to free practice, not to an empty review.
           <Button
             label={waiting > 0 ? t.chapter.reviewCards(waiting) : t.chapter.practiceCards}
-            icon="albums"
+            icon={waiting > 0 ? 'albums' : 'shuffle'}
             onPress={() =>
               router.push({
                 pathname: '/review',
-                params: { scope: encodeScope({ type: 'chapter', id: chapter.id }), mode: 'due' },
+                params: { scope: encodeScope({ type: 'chapter', id: chapter.id }), mode: waiting > 0 ? 'due' : 'all' },
               })
             }
             style={styles.flex}
@@ -123,7 +139,22 @@ export default function ChapterScreen() {
   return (
     <View style={styles.flex}>
       <Screen bottomInset footer={footer} footerSolid scrollProgress={scrolled}>
-        <Stack.Screen options={{ title: course?.title ?? t.common.chapter }} />
+        <Stack.Screen
+          options={{
+            title: course?.title ?? t.common.chapter,
+            headerRight: () => (
+              <Pressable
+                onPress={() => setSizing((open) => !open)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t.chapter.textSize}
+                accessibilityState={{ expanded: sizing }}
+                style={styles.headerButton}>
+                <Icon name="text" size={21} tint={theme.colors.onScene} />
+              </Pressable>
+            ),
+          }}
+        />
         <View style={styles.header}>
           {/* The canopy above the paper is dimmed a little, so the chapter's name reads clearly on it. */}
           <View
@@ -167,13 +198,27 @@ export default function ChapterScreen() {
         {/* The chapter itself is read on paper, over the forest. */}
         <Sheet>
           {chapter.summary.length > 0 ? (
-            <RichContent blocks={chapter.summary} scale={textScale} />
+            <RichContent blocks={chapter.summary} scale={textScale} focus={target} />
           ) : (
             <EmptyState glyph="sprout" title={t.chapter.noSummary} />
           )}
 
           <View style={styles.end}>
           <Ornament />
+          <Surface padding={14} onPress={askHere} accessibilityLabel={t.ask.title}>
+            <View style={styles.next}>
+              <IconTile icon="chatbubbles" tone="primary" size={40} />
+              <View style={styles.flex}>
+                <AppText weight="bold">{t.ask.entryTitle}</AppText>
+                <AppText variant="caption" color="textMuted">
+                  {t.ask.entryMessage}
+                </AppText>
+              </View>
+              <View style={[styles.go, { backgroundColor: theme.colors.surfaceMuted }]}>
+                <Icon name="arrow-forward" size={17} color="primary" />
+              </View>
+            </View>
+          </Surface>
           <Button
             label={done ? t.chapter.markedRead : t.chapter.markRead}
             icon={done ? 'checkmark-circle' : 'checkmark-circle-outline'}
@@ -210,6 +255,25 @@ export default function ChapterScreen() {
         </Sheet>
       </Screen>
       <ReadingLine progress={scrolled} color={theme.colors.onSceneAccent} top={headerInset} />
+      {sizing ? (
+        <>
+          {/* A tap anywhere else puts the control away. */}
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSizing(false)} accessibilityLabel={t.common.close} />
+          <View style={[styles.sizer, { top: headerInset + 8, end: layout.padding }]}>
+            <Surface elevated="lg" padding={14} style={styles.sizerCard}>
+              <AppText weight="medium">{t.chapter.textSize}</AppText>
+              <Stepper
+                value={textScale}
+                min={0.8}
+                max={1.6}
+                step={0.1}
+                format={faPercent}
+                onChange={(value) => updateSettings({ textScale: value })}
+              />
+            </Surface>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -247,5 +311,8 @@ const styles = StyleSheet.create({
   next: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   go: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', gap: 10 },
+  headerButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
+  sizer: { position: 'absolute' },
+  sizerCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   line: { position: 'absolute', start: 0, height: 3, borderTopEndRadius: 2, borderBottomEndRadius: 2 },
 });

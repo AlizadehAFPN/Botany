@@ -7,10 +7,10 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { withWriteLock } from '@/db/writeLock';
 
-import { applyRemote, collectLocalChanges, getPullCursor, markLogsSynced, setPullCursor } from './storage';
+import { applyRemote, collectLocalChanges, getPullCursor, markExamsSynced, markLogsSynced, setPullCursor } from './storage';
 import { changeCount, type SyncApi } from './types';
 
-/** Rows per push. The server accepts at most 500. */
+/** Rows per push (exams count as rows too). The server accepts at most 500. */
 const PUSH_LIMIT = 400;
 /** Guards against a loop that never settles (e.g. the user reviewing nonstop during a long first sync). */
 const MAX_ROUNDS = 200;
@@ -38,7 +38,8 @@ export async function syncProgress(
     const confirmed = await api.push(changes);
     const wrote = await writeUnlessStopped(db, stopped, async () => {
       await markLogsSynced(db, changes.logs.map((l) => l.uid));
-      await applyRemote(db, { cards: confirmed.cards, logs: [], chapters: confirmed.chapters });
+      await markExamsSynced(db, changes);
+      await applyRemote(db, confirmed);
     });
     if (!wrote) return { pushed, pulled: 0 };
     pushed += changeCount(changes);

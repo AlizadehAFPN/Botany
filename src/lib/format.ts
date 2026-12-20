@@ -14,6 +14,12 @@ export function faNumber(value: number, maxFractionDigits = 0): string {
   return faDigits(Math.round(value * factor) / factor);
 }
 
+/** A download size: "۴٫۱ مگابایت", "۳۵۰ کیلوبایت". */
+export function faSize(bytes: number): string {
+  if (bytes >= 1_000_000) return `${faNumber(bytes / 1_000_000, bytes >= 10_000_000 ? 0 : 1)} مگابایت`;
+  return `${faNumber(Math.max(1, bytes / 1000))} کیلوبایت`;
+}
+
 export function faPercent(ratio: number): string {
   return `${faNumber(ratio * 100)}٪`;
 }

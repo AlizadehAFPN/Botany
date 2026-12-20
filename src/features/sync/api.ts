@@ -1,6 +1,9 @@
 /** HTTP client for the sync server. Never put the sync code in an error message or log. */
+import type { CourseSnapshot, ListedCourse } from '@/catalog/snapshot';
+import type { ContentApi, EnrollmentChange } from '@/features/content/sync';
+
 import { SYNC_URL } from './config';
-import type { Changes, PullPage, SyncApi } from './types';
+import type { Changes, Confirmed, PullPage, SyncApi } from './types';
 
 export type SyncErrorKind = 'offline' | 'invalid_code' | 'server';
 
@@ -15,16 +18,23 @@ export class SyncError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
+/** A course file can be a few hundred kilobytes. */
+const COURSE_TIMEOUT_MS = 90_000;
 
 interface RequestOptions {
   method?: 'GET' | 'POST';
   code?: string;
   body?: unknown;
+  timeout?: number;
 }
 
-async function request<T>(baseUrl: string, path: string, { method = 'GET', code, body }: RequestOptions): Promise<T> {
+async function request<T>(
+  baseUrl: string,
+  path: string,
+  { method = 'GET', code, body, timeout = TIMEOUT_MS }: RequestOptions,
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -51,21 +61,24 @@ async function request<T>(baseUrl: string, path: string, { method = 'GET', code,
   }
 }
 
-/** Asks the server for a new sync code (a new, empty account). */
-export async function createSyncCode(baseUrl: string = SYNC_URL): Promise<string> {
-  const { code } = await request<{ code: string }>(baseUrl, '/v1/account', { method: 'POST' });
-  return code;
-}
-
 /** Throws SyncError('invalid_code') unless the server knows this code. */
 export async function checkSyncCode(code: string, baseUrl: string = SYNC_URL): Promise<void> {
   await request(baseUrl, '/v1/account', { code });
 }
 
-export function syncApi(code: string, baseUrl: string = SYNC_URL): SyncApi {
+/** The server's API for one account: progress (SyncApi) and courses (ContentApi). */
+export function syncApi(code: string, baseUrl: string = SYNC_URL): SyncApi & ContentApi {
   return {
-    push: (changes: Changes) =>
-      request<Omit<Changes, 'logs'>>(baseUrl, '/v1/push', { method: 'POST', code, body: changes }),
+    push: (changes: Changes) => request<Confirmed>(baseUrl, '/v1/push', { method: 'POST', code, body: changes }),
     pull: (after: number) => request<PullPage>(baseUrl, `/v1/pull?after=${after}`, { code }),
+    catalog: async () => (await request<{ courses: ListedCourse[] }>(baseUrl, '/v1/catalog', { code })).courses,
+    enrollments: async (change: EnrollmentChange) =>
+      (await request<{ courses: ListedCourse[] }>(baseUrl, '/v1/enrollments', { method: 'POST', code, body: change })).courses,
+    snapshot: (courseId: string, version: number) =>
+      request<CourseSnapshot>(baseUrl, `/v1/courses/${encodeURIComponent(courseId)}/versions/${version}`, {
+        code,
+        timeout: COURSE_TIMEOUT_MS,
+      }),
+    imageRequest: (sha256: string) => ({ url: `${baseUrl}/v1/images/${sha256}`, headers: { Authorization: `Bearer ${code}` } }),
   };
 }

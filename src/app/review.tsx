@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { decodeScope, scopeTitle } from '@/catalog/scope';
+import { useCatalog } from '@/catalog/store';
 import { useNow } from '@/db/queries';
 import { ReviewSession } from '@/features/flashcards/components/ReviewSession';
 import { useCardStates, useNewCardsLeft } from '@/features/flashcards/hooks';
@@ -10,13 +11,15 @@ import { Loading } from '@/ui';
 
 /** Route params: `scope` (see catalog/scope.ts) and `mode` ('due' or 'all'). */
 export default function ReviewScreen() {
+  const catalog = useCatalog();
   const params = useLocalSearchParams<{ scope?: string; mode?: string }>();
-  const scope = decodeScope(params.scope);
+  const scope = decodeScope(catalog, params.scope);
   const mode: SessionMode = params.mode === 'all' ? 'all' : 'due';
   const now = useNow();
   const states = useCardStates();
   const newLeft = useNewCardsLeft(now);
-  const title = mode === 'all' ? t.review.cram : scopeTitle(scope, t.review.title);
+  // The header names what is being studied; in free practice a pill beside the progress line says so.
+  const title = scopeTitle(catalog, scope, mode === 'all' ? t.review.cram : t.review.title);
 
   return (
     <>

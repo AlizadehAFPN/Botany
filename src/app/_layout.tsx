@@ -9,16 +9,17 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Appearance, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { DATABASE_NAME, initDatabase } from '@/db/database';
+import { HeaderAskButton } from '@/features/ask/components/AskButton';
+import { refreshCatalog } from '@/features/content/load';
 import { BackdropProvider } from '@/features/backdrop/components/BackdropProvider';
 import { LaunchIntro } from '@/features/intro/LaunchIntro';
-import { SyncManager } from '@/features/sync/SyncManager';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
 import { useSettings } from '@/settings/store';
@@ -28,6 +29,12 @@ void SplashScreen.preventAutoHideAsync();
 
 function hideNativeSplash() {
   void SplashScreen.hideAsync();
+}
+
+/** Runs before any screen: brings the database up to date and loads the courses on this phone. */
+async function openDatabase(db: SQLiteDatabase): Promise<void> {
+  await initDatabase(db);
+  await refreshCatalog(db);
 }
 
 export default function RootLayout() {
@@ -62,9 +69,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <LayoutProvider>
         <Suspense fallback={<Loading />}>
-          <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDatabase} useSuspense>
+          <SQLiteProvider databaseName={DATABASE_NAME} onInit={openDatabase} useSuspense>
             <QueryClientProvider client={queryClient}>
-              <SyncManager />
               <Navigation />
             </QueryClientProvider>
           </SQLiteProvider>
@@ -115,11 +121,21 @@ function Navigation() {
             headerTransparent: true,
             headerBackButtonDisplayMode: 'minimal',
             headerShadowVisible: false,
+            // Questions about the notes are a tap away on every page: beside the back button (a tab has it beside its title).
+            headerLeft: () => <HeaderAskButton />,
+            headerBackVisible: true,
             contentStyle: { backgroundColor: theme.colors.sceneShade },
           }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           {/* A sheet on a phone. On a tablet a sheet is a smaller window with a forest of its own inside the forest, so there it is a page. */}
           <Stack.Screen name="exam/new" options={{ presentation: layout.roomy ? 'card' : 'modal', title: t.builder.title }} />
+          <Stack.Screen name="settings" options={{ title: t.settings.title }} />
+          <Stack.Screen name="sync" options={{ title: t.sync.title }} />
+          <Stack.Screen name="courses" options={{ title: t.courses.title }} />
+          <Stack.Screen name="search" options={{ title: t.search.title }} />
+          {/* A sheet over the page it is about, which shows behind it. */}
+          <Stack.Screen name="ask" options={{ title: t.ask.title, presentation: 'modal' }} />
+          <Stack.Screen name="edit-question" options={{ title: t.editQuestion.title }} />
           <Stack.Screen
             name="image-viewer"
             options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}

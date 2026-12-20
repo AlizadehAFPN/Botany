@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Course } from '@/catalog/types';
-import { FieldPattern, Glyph, smooth } from '@/ui';
+import { AppText, FieldPattern, Glyph, smooth } from '@/ui';
 
 import { courseArt } from '../courseArt';
 
@@ -45,6 +45,24 @@ export function CourseCover({ course, children, radius = 0, watermark = 128, sty
   );
 }
 
+/** A row of figures along the foot of a cover (chapters, cards, read), split by faint rules. */
+export function CoverStats({ stats }: { stats: readonly { label: string; value: string }[] }) {
+  return (
+    <View style={styles.stats}>
+      {stats.map((stat, i) => (
+        <View key={stat.label} style={[styles.stat, i > 0 && styles.statRule]}>
+          <AppText variant="title" weight="extrabold" color="onHero">
+            {stat.value}
+          </AppText>
+          <AppText variant="caption" color="onHeroMuted">
+            {stat.label}
+          </AppText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** The course as a small square mark: its color, a hint of field and its glyph. */
 export function CourseEmblem({ course, size = 46 }: { course: CourseFace; size?: number }) {
   const art = courseArt(course);
@@ -71,4 +89,7 @@ const styles = StyleSheet.create({
   cover: { overflow: 'hidden' },
   watermark: { position: 'absolute', transform: [{ rotate: '-10deg' }] },
   emblem: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  stats: { flexDirection: 'row' },
+  stat: { flex: 1, paddingHorizontal: 12 },
+  statRule: { borderStartWidth: 1, borderStartColor: 'rgba(255, 255, 255, 0.16)' },
 });

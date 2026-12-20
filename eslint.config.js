@@ -5,7 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    // server/ is a Cloudflare Worker with its own tsconfig (see server/sync/README.md).
-    ignores: ['dist/*', 'src/catalog/generated/*', 'server/*'],
+    // server/ is a Cloudflare Worker and panel/ a Next.js app, each with its own tsconfig and lint.
+    ignores: ['dist/*', 'src/catalog/generated/*', 'server/*', 'panel/*'],
   },
 ]);

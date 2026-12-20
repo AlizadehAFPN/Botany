@@ -1,9 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { catalog } from '@/catalog/catalog';
+import { seedCatalog } from '@/features/content/seed';
 import { luminance } from '@/ui/color';
 
 import { COURSE_COLORS, courseArt, courseGlyph } from '../courseArt';
+
+/** The courses bundled with the app. */
+const catalog = seedCatalog();
 
 const course = (title: string, id = 'c', kind: 'course' | 'book' = 'course') => ({ id, title, kind });
 

@@ -23,6 +23,8 @@
     "**/*.node.test.ts",
     "scripts",
     "server",
+    "packages",
+    "panel",
     "ios",
     "android",
     "babel.config.js",

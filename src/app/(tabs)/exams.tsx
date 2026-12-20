@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import { useAttempts, useDeleteAttempt } from '@/features/quiz/hooks';
 import type { AttemptSummary } from '@/features/quiz/types';
+import { TabActions } from '@/features/shell/TabActions';
 import { t } from '@/i18n/fa';
 import { faDate, faPercent } from '@/lib/format';
 import {
@@ -14,6 +15,7 @@ import {
   EmptyState,
   HeroCard,
   HeroChip,
+  Icon,
   IconTile,
   ListRow,
   Pill,
@@ -24,6 +26,7 @@ import {
 } from '@/ui';
 
 export default function ExamsScreen() {
+  const catalog = useCatalog();
   const attempts = useAttempts();
   const deleteAttempt = useDeleteAttempt();
   const layout = useLayout();
@@ -40,7 +43,7 @@ export default function ExamsScreen() {
 
   return (
     // On a wide window what there is to do sits beside what has been done.
-    <Screen tab width={layout.size === 'expanded' ? 'wide' : 'reading'} title={t.exams.title}>
+    <Screen tab width={layout.size === 'expanded' ? 'wide' : 'reading'} title={t.exams.title} accessory={<TabActions />}>
       <Columns
         lead={
           <>
@@ -60,14 +63,14 @@ export default function ExamsScreen() {
             {open.length > 0 ? (
               <>
                 <SectionHeader title={t.exams.inProgress} />
-                <AttemptList attempts={open} onLongPress={confirmDelete} />
+                <AttemptList attempts={open} onDelete={confirmDelete} />
               </>
             ) : null}
           </>
         }>
         <SectionHeader title={t.exams.history} />
         {finished.length > 0 ? (
-          <AttemptList attempts={finished} onLongPress={confirmDelete} note={t.exams.deleteHint} />
+          <AttemptList attempts={finished} onDelete={confirmDelete} />
         ) : (
           <EmptyState glyph="clipboard-text-outline" title={t.exams.noHistory} tone="neutral" fill />
         )}
@@ -76,37 +79,24 @@ export default function ExamsScreen() {
   );
 }
 
-function AttemptList({
-  attempts,
-  onLongPress,
-  note,
-}: {
-  attempts: AttemptSummary[];
-  onLongPress: (attempt: AttemptSummary) => void;
-  /** A quiet line that closes the list, on the same paper: on the photograph it would be lost among the leaves. */
-  note?: string;
-}) {
+function AttemptList({ attempts, onDelete }: { attempts: AttemptSummary[]; onDelete: (attempt: AttemptSummary) => void }) {
   return (
     <Surface padding={0} style={styles.list}>
       {attempts.map((attempt, i) => (
         <View key={attempt.id}>
           {i > 0 ? <Divider /> : null}
-          <AttemptRow attempt={attempt} onLongPress={() => onLongPress(attempt)} />
+          <AttemptRow attempt={attempt} onDelete={() => onDelete(attempt)} />
         </View>
       ))}
-      {note ? (
-        <>
-          <Divider />
-          <AppText variant="caption" color="textFaint" align="center" style={styles.note}>
-            {note}
-          </AppText>
-        </>
-      ) : null}
     </Surface>
   );
 }
 
-function AttemptRow({ attempt, onLongPress }: { attempt: AttemptSummary; onLongPress: () => void }) {
+/**
+ * One exam: the row opens it (to go on with it, or to its result), and the bin at its end
+ * removes it. Nothing is hidden behind a long press, though a long press still works.
+ */
+function AttemptRow({ attempt, onDelete }: { attempt: AttemptSummary; onDelete: () => void }) {
   const finished = attempt.finishedAt !== null;
   const open = () =>
     finished
@@ -121,16 +111,28 @@ function AttemptRow({ attempt, onLongPress }: { attempt: AttemptSummary; onLongP
           finished ? faDate(attempt.finishedAt ?? attempt.startedAt) : t.exams.answered(attempt.answeredCount, attempt.total)
         }
         bidi
+        chevron={false}
         onPress={open}
-        onLongPress={onLongPress}
+        onLongPress={onDelete}
         leading={<IconTile icon={finished ? 'document-text' : 'hourglass'} tone={finished ? 'primary' : 'warning'} />}
         trailing={
-          finished && attempt.score != null ? (
-            // A pill keeps to the top of its row; the box centres it on the row's two lines.
-            <View>
+          <View style={styles.trailing}>
+            {!finished ? (
+              <AppText variant="label" weight="bold" color="primary">
+                {t.today.resume}
+              </AppText>
+            ) : attempt.score != null ? (
               <Pill label={faPercent(attempt.score)} tone={scoreTone(attempt.score)} />
-            </View>
-          ) : undefined
+            ) : null}
+            <Pressable
+              onPress={onDelete}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t.exams.deleteLabel(attempt.title)}
+              style={({ pressed }) => [styles.bin, { opacity: pressed ? 0.5 : 1 }]}>
+              <Icon name="trash-outline" size={19} color="textFaint" />
+            </Pressable>
+          </View>
         }
       />
     </View>
@@ -146,6 +148,7 @@ function scoreTone(score: number) {
 const styles = StyleSheet.create({
   hero: { gap: 16 },
   list: { paddingVertical: 4 },
-  rowPad: { paddingHorizontal: 14 },
-  note: { paddingHorizontal: 14, paddingVertical: 10 },
+  rowPad: { paddingStart: 14, paddingEnd: 6 },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bin: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

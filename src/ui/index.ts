@@ -5,6 +5,7 @@ export * from './components/Controls';
 export * from './components/FieldPattern';
 export * from './components/Hero';
 export * from './components/Icon';
+export * from './components/IconButton';
 export * from './components/IconTile';
 export * from './components/Layout';
 export * from './components/PressableScale';

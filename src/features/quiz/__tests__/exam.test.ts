@@ -1,11 +1,14 @@
 /** Builds exams from the real bundled content, so content changes are covered too. */
 import { describe, expect, it } from '@jest/globals';
 
-import { catalog } from '@/catalog/catalog';
+import { seedCatalog } from '@/features/content/seed';
 
 import { buildExamItems, examPool } from '../materialize';
 import type { ExamConfig } from '../types';
 import { MIN_WEAKNESS } from '../weakness';
+
+/** The courses bundled with the app. */
+const catalog = seedCatalog();
 
 const chapterIds = catalog.allChapterIds();
 /** A chapter with enough cards and questions for a 5-question exam, whatever the content order. */
@@ -52,7 +55,9 @@ describe('buildExamItems', () => {
   });
 
   it('with a weak focus, mostly asks the weakest questions', () => {
-    const pool = examPool(catalog, config({ sources: { bank: false, cards: true } }));
+    // One course keeps the pool near 330 cards, whatever other courses add.
+    const plant = catalog.chaptersOf('plant-anatomy-physiology').map((c) => c.id);
+    const pool = examPool(catalog, config({ chapterIds: plant, sources: { bank: false, cards: true } }));
     // Ten cards are badly known; every other one is known well (at the lowest weight).
     const weak = new Set(pool.cards.slice(0, 10).map((c) => c.id));
     const weaknessOf = (id: string) => (weak.has(id) ? 1 : MIN_WEAKNESS);
@@ -60,7 +65,7 @@ describe('buildExamItems', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const items = buildExamItems(
         catalog,
-        config({ sources: { bank: false, cards: true }, focus: 'weak', seed }),
+        config({ chapterIds: plant, sources: { bank: false, cards: true }, focus: 'weak', seed }),
         weaknessOf,
       );
       expect(items).toHaveLength(10);

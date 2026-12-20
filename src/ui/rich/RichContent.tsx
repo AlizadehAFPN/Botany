@@ -7,10 +7,23 @@
  */
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { memo, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import type { Block, CalloutVariant, Inline, RichText } from '@/catalog/types';
 import { t } from '@/i18n/fa';
 import { faDigits } from '@/lib/format';
@@ -19,8 +32,16 @@ import { alpha } from '@/ui/color';
 import { AppText } from '@/ui/components/AppText';
 import { Icon, type IconName } from '@/ui/components/Icon';
 import { Ornament } from '@/ui/components/Layout';
+import { useReveal } from '@/ui/components/Screen';
 import { InteractiveFigure } from '@/ui/rich/InteractiveFigure';
 import { smooth, useTheme, type ColorName, type FontWeight, type Theme, type TypeVariant } from '@/ui/theme';
+
+/** A place in the blocks: a top-level block, a run of them up to `end`, or one item of the list at `block`. */
+export interface RichFocus {
+  block: number;
+  end?: number;
+  item?: number;
+}
 
 export interface RichContentProps {
   blocks: RichText;
@@ -28,6 +49,8 @@ export interface RichContentProps {
   scale?: number;
   /** Tighter spacing and smaller headings, for cards and questions. */
   compact?: boolean;
+  /** A place to open at: it is scrolled into view and lit for a moment (an answer found in search). */
+  focus?: RichFocus;
 }
 
 interface Ctx {
@@ -38,16 +61,92 @@ interface Ctx {
   dir?: Direction;
   /** The color of the enclosing callout: list markers inside it take it. */
   accent?: string;
+  /** The item of this list to light: set only on the list a focus points into. */
+  focusItem?: number;
 }
 
-export const RichContent = memo(function RichContent({ blocks, scale = 1, compact = false }: RichContentProps) {
+export const RichContent = memo(function RichContent({ blocks, scale = 1, compact = false, focus }: RichContentProps) {
   const theme = useTheme();
   const ctx: Ctx = { scale, compact, theme };
-  return <View style={{ gap: (compact ? 8 : 16) * scale }}>{renderBlocks(blocks, ctx)}</View>;
+  const gap = (compact ? 8 : 16) * scale;
+  return <View style={{ gap }}>{focus && focus.block < blocks.length ? renderFocused(blocks, ctx, focus, gap) : renderBlocks(blocks, ctx)}</View>;
 });
 
 function renderBlocks(blocks: Block[], ctx: Ctx) {
   return blocks.map((block, i) => <BlockView key={i} block={block} ctx={ctx} />);
+}
+
+/** The blocks with the place in focus lit: one block, a run of them together, or one list item. */
+function renderFocused(blocks: Block[], ctx: Ctx, focus: RichFocus, gap: number) {
+  const views: ReactNode[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (i !== focus.block) {
+      views.push(<BlockView key={i} block={block} ctx={ctx} />);
+    } else if (focus.item !== undefined && block.type === 'list' && focus.item < block.items.length) {
+      views.push(<BlockView key={i} block={block} ctx={{ ...ctx, focusItem: focus.item }} />);
+    } else {
+      const end = Math.min(blocks.length - 1, Math.max(i, focus.item === undefined ? (focus.end ?? i) : i));
+      views.push(
+        <Focused key={i} style={{ gap }}>
+          {blocks.slice(i, end + 1).map((b, k) => (
+            <BlockView key={k} block={b} ctx={ctx} />
+          ))}
+        </Focused>,
+      );
+      i = end;
+    }
+  }
+  return views;
+}
+
+/** How long a place opened at stays lit, and how long it takes to fade, in milliseconds. */
+const GLOW_HOLD = 1800;
+const GLOW_FADE = 2400;
+/** How long after opening a change of layout above it (a picture, a table finding its width) still moves it back into view. */
+const SETTLE = 1500;
+
+/**
+ * A place opened at: scrolled to just under the bar, with a soft light behind it that fades.
+ * The light reaches a little past the text on every side without moving anything around it.
+ */
+function Focused({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const theme = useTheme();
+  const reveal = useReveal();
+  const ref = useRef<HostInstance>(null);
+  // Set once what is above it has had time to settle; until then a change of layout reveals it again.
+  const settled = useRef(false);
+  const glow = useSharedValue(1);
+
+  useEffect(() => {
+    // A fade is not motion: it runs even when the system asks for less of it.
+    glow.set(withDelay(GLOW_HOLD, withTiming(0, { duration: GLOW_FADE, reduceMotion: ReduceMotion.Never })));
+    // Once the first frames are laid out, and again while what is above it settles.
+    const timers = [80, 400, 1000].map((ms) => setTimeout(() => reveal(ref.current), ms));
+    timers.push(setTimeout(() => (settled.current = true), SETTLE));
+    return () => timers.forEach(clearTimeout);
+  }, [glow, reveal]);
+
+  const light = useAnimatedStyle(() => ({ opacity: glow.value }));
+  return (
+    <View
+      ref={ref}
+      collapsable={false}
+      onLayout={() => {
+        if (!settled.current) reveal(ref.current);
+      }}
+      style={[style, styles.focused]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: alpha(theme.colors.accentBright, theme.dark ? 0.2 : 0.18), borderRadius: theme.radius.md, borderCurve: 'continuous' },
+          light,
+        ]}
+      />
+      {children}
+    </View>
+  );
 }
 
 function inlineText(content: Inline[]): string {
@@ -142,25 +241,30 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
       const dir = detectDirection(blocksText([block]), ctx.dir);
       const line = theme.type[body].lineHeight * scale;
       const accent = ctx.accent ?? theme.colors.primary;
+      // A focus points at an item of this list only, not into the lists inside it.
+      const inner: Ctx = { ...ctx, dir, focusItem: undefined };
       return (
         <View style={[containerDirection(dir), { gap: 7 * scale }]}>
-          {block.items.map((item, i) => (
-            <View key={i} style={[styles.listItem, { gap: 10 * scale }]}>
-              {/* As tall as one line of text, so the marker sits beside the first line. */}
-              <View style={[styles.marker, { height: line, minWidth: (block.ordered ? 24 : 12) * scale }]}>
-                {block.ordered ? (
-                  <View style={[styles.number, { minWidth: 24 * scale, height: 24 * scale, borderRadius: 12 * scale, backgroundColor: alpha(accent, 0.14) }]}>
-                    <AppText variant="caption" weight="bold" scale={scale} style={{ color: accent }}>
-                      {dir === 'rtl' ? faDigits(block.start + i) : block.start + i}
-                    </AppText>
-                  </View>
-                ) : (
-                  <View style={[styles.bullet, { width: 7 * scale, height: 7 * scale, backgroundColor: accent }]} />
-                )}
-              </View>
-              <View style={[styles.flex, { gap: 6 * scale }]}>{renderBlocks(item, { ...ctx, dir })}</View>
-            </View>
-          ))}
+          {block.items.map((item, i) => {
+            const Row = i === ctx.focusItem ? Focused : View;
+            return (
+              <Row key={i} style={[styles.listItem, { gap: 10 * scale }]}>
+                {/* As tall as one line of text, so the marker sits beside the first line. */}
+                <View style={[styles.marker, { height: line, minWidth: (block.ordered ? 24 : 12) * scale }]}>
+                  {block.ordered ? (
+                    <View style={[styles.number, { minWidth: 24 * scale, height: 24 * scale, borderRadius: 12 * scale, backgroundColor: alpha(accent, 0.14) }]}>
+                      <AppText variant="caption" weight="bold" scale={scale} style={{ color: accent }}>
+                        {dir === 'rtl' ? faDigits(block.start + i) : block.start + i}
+                      </AppText>
+                    </View>
+                  ) : (
+                    <View style={[styles.bullet, { width: 7 * scale, height: 7 * scale, backgroundColor: accent }]} />
+                  )}
+                </View>
+                <View style={[styles.flex, { gap: 6 * scale }]}>{renderBlocks(item, inner)}</View>
+              </Row>
+            );
+          })}
         </View>
       );
     }
@@ -180,7 +284,7 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
               gap: 8 * scale,
             },
           ]}>
-          {renderBlocks(block.children, { ...ctx, compact: true, dir })}
+          {renderBlocks(block.children, { ...ctx, compact: true, dir, focusItem: undefined })}
         </View>
       );
     }
@@ -220,7 +324,7 @@ function BlockView({ block, ctx }: { block: Block; ctx: Ctx }) {
               </View>
             ) : null}
           </View>
-          {renderBlocks(block.children, { ...ctx, compact: true, dir, accent: fg })}
+          {renderBlocks(block.children, { ...ctx, compact: true, dir, accent: fg, focusItem: undefined })}
         </View>
       );
     }
@@ -305,6 +409,7 @@ function Inlines({
 }
 
 function ContentImage({ block, compact }: { block: Extract<Block, { type: 'image' }>; compact: boolean }) {
+  const catalog = useCatalog();
   const theme = useTheme();
   const source = catalog.image(block.asset);
   if (!source) return null;
@@ -398,6 +503,8 @@ const styles = StyleSheet.create({
     borderBottomStartRadius: 2,
   },
   listItem: { flexDirection: 'row' },
+  // The light behind a place opened at reaches past its text, and the place keeps its size.
+  focused: { marginHorizontal: -10, paddingHorizontal: 10, marginVertical: -6, paddingVertical: 6 },
   marker: { alignItems: 'center', justifyContent: 'center' },
   number: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   bullet: { borderRadius: 4, transform: [{ rotate: '45deg' }], borderTopStartRadius: 1, borderBottomEndRadius: 1 },

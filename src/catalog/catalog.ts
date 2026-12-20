@@ -1,50 +1,82 @@
 /**
- * Read-only access to the bundled content.
+ * Read-only access to the courses on this phone.
  *
- * The catalog is loaded once, indexed in memory and never changes while the app
- * runs. Everything the UI needs to know about *content* comes from here; what the
- * user has *done* (reviews, exams, reading) lives in the SQLite database.
+ * A Catalog is built from the published snapshot of every course the user studies (bundled
+ * with the app, or downloaded by sync) and never changes; when sync installs new content a new
+ * Catalog replaces it (store.ts). Everything the UI needs to know about *content* comes from
+ * here; what the user has *done* (reviews, exams, reading) lives in the SQLite database.
  */
-import { assets } from './generated/assets';
-import {
-  CATALOG_SCHEMA_VERSION,
-  type CatalogData,
-  type Chapter,
-  type Course,
-  type CoursePart,
-  type FigureLabels,
-  type Flashcard,
-  type Question,
-} from './types';
+import type { CourseSnapshot, SnapshotImage } from './snapshot';
 
-// Loaded with require() so TypeScript does not type-infer a potentially huge JSON file.
-const data = require('./generated/catalog.json') as CatalogData;
+import type { Chapter, Course, CoursePart, FigureLabels, Flashcard, Question } from './types';
 
-if (data.schemaVersion !== CATALOG_SCHEMA_VERSION) {
-  throw new Error(
-    `Generated content is schema v${data.schemaVersion}, the app expects v${CATALOG_SCHEMA_VERSION}. Run \`npm run content\`.`,
-  );
-}
+/** What an image component can show: a bundled image, or a file on the phone. */
+export type ImageSource = number | { uri: string };
+
+/** Finds the file of an image by its fingerprint; undefined when it is not on this phone. */
+export type ImageResolver = (image: SnapshotImage) => ImageSource | undefined;
 
 function indexById<T extends { id: string }>(items: T[]): Map<string, T> {
   return new Map(items.map((item) => [item.id, item]));
 }
 
-class Catalog {
-  readonly contentHash = data.contentHash;
-  readonly courses: readonly Course[] = data.courses;
+/** A short, stable fingerprint of a string (two 32-bit FNV-1a hashes), for display and comparison only. */
+function shortHash(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+  }
+  return ((a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')).slice(0, 12);
+}
 
-  private readonly coursesById = indexById(data.courses);
-  private readonly chaptersById = indexById(data.chapters);
-  private readonly cardsById = indexById(data.cards);
-  private readonly questionsById = indexById(data.questions);
+export class Catalog {
+  /** Which version of which course, in order, and how many images are missing: equal keys mean equal catalogs. */
+  readonly key: string;
+  /** The key, in short (shown in settings): changes whenever any course on the phone changes. */
+  readonly contentHash: string;
+  readonly courses: readonly Course[];
+  /** Installed version of each course. */
+  readonly versions: ReadonlyMap<string, { version: number; contentHash: string }>;
 
-  readonly totals = {
-    courses: data.courses.length,
-    chapters: data.chapters.length,
-    cards: data.cards.length,
-    questions: data.questions.length,
-  };
+  private readonly coursesById: Map<string, Course>;
+  private readonly chaptersById: Map<string, Chapter>;
+  private readonly cardsById: Map<string, Flashcard>;
+  private readonly questionsById: Map<string, Question>;
+  private readonly figures: Record<string, FigureLabels>;
+  /** Every image of these courses that is on the phone, by asset key. */
+  private readonly images: Map<string, ImageSource>;
+
+  readonly totals: { courses: number; chapters: number; cards: number; questions: number };
+
+  /** `snapshots` in library order. */
+  constructor(snapshots: readonly CourseSnapshot[], resolveImage: ImageResolver = () => undefined) {
+    this.courses = snapshots.map((s) => s.course);
+    const chapters = snapshots.flatMap((s) => s.chapters);
+    const cards = snapshots.flatMap((s) => s.cards);
+    const questions = snapshots.flatMap((s) => s.questions);
+    this.coursesById = indexById([...this.courses]);
+    this.chaptersById = indexById(chapters);
+    this.cardsById = indexById(cards);
+    this.questionsById = indexById(questions);
+    this.figures = Object.assign({}, ...snapshots.map((s) => s.figures)) as Record<string, FigureLabels>;
+    this.images = new Map();
+    let missing = 0;
+    for (const s of snapshots) {
+      for (const [asset, image] of Object.entries(s.images)) {
+        const source = resolveImage(image);
+        if (source === undefined) missing++;
+        else this.images.set(asset, source);
+      }
+    }
+    this.versions = new Map(snapshots.map((s) => [s.courseId, { version: s.version, contentHash: s.contentHash }]));
+    const content = snapshots.map((s) => `${s.courseId}@${s.version}:${s.contentHash}`).join('|');
+    this.key = missing > 0 ? `${content}|missing:${missing}` : content;
+    this.contentHash = shortHash(content);
+    this.totals = { courses: this.courses.length, chapters: chapters.length, cards: cards.length, questions: questions.length };
+  }
 
   course(id: string): Course | undefined {
     return this.coursesById.get(id);
@@ -100,21 +132,18 @@ class Catalog {
     return chapterIds.flatMap((id) => this.chapter(id)?.questionIds ?? []).flatMap((id) => this.question(id) ?? []);
   }
 
-  /** The image module for an asset key, or undefined if it is not bundled. */
-  image(asset: string): number | undefined {
-    return assets[asset];
+  /** The image for an asset key, or undefined if it is not on this phone. */
+  image(asset: string): ImageSource | undefined {
+    return this.images.get(asset);
   }
 
   /** Numbered badges of an interactive figure, if this image has any. */
   figure(asset: string): FigureLabels | undefined {
-    return data.figures[asset];
+    return this.figures[asset];
   }
 
   /** Asset keys of every image that has interactive labels. */
   figureAssets(): string[] {
-    return Object.keys(data.figures);
+    return Object.keys(this.figures);
   }
 }
-
-export const catalog = new Catalog();
-export type { Catalog };

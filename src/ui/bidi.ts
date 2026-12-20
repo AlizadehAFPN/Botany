@@ -19,11 +19,24 @@ export const appDirection: Direction = I18nManager.isRTL ? 'rtl' : 'ltr';
  * Direction of the script most letters are written in, not counting text in
  * parentheses (unless that is all there is). A tie goes to the first letter's
  * script; text with no letters at all (digits, symbols) gets `fallback`.
+ *
+ * Text inside a directional isolate (U+2066 to U+2068 … U+2069) never counts: the
+ * content marks formulas and symbols in Persian sentences that way, as in
+ * «یون ⁦S²⁻⁩ هجده الکترون دارد», and they must not turn the sentence around.
+ * A line that is nothing but isolates (a formula on its own) gets `fallback`.
  */
 export function detectDirection(text: string, fallback: Direction = appDirection): Direction {
-  const outside = withoutParentheses(text);
-  if (outside !== text && hasLetter(outside)) return countDirection(outside, fallback);
-  return countDirection(text, fallback);
+  const open = withoutIsolates(text);
+  if (open !== text && !hasLetter(open)) return fallback;
+  const outside = withoutParentheses(open);
+  if (outside !== open && hasLetter(outside)) return countDirection(outside, fallback);
+  return countDirection(open, fallback);
+}
+
+const ISOLATE = /[⁦-⁨][^⁦-⁩]*(?:⁩|$)/g;
+
+function withoutIsolates(text: string): string {
+  return text.replace(ISOLATE, ' ');
 }
 
 const PARENTHESIZED = /\([^()]*\)/g;

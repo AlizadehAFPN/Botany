@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -17,8 +17,11 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style' | 'chi
  */
 export function PressableScale({ children, style, pressedScale = 0.97, onPressIn, onPressOut, ...rest }: PressableScaleProps) {
   const pressed = useSharedValue(0);
+  // The animated opacity replaces the style's own, so it starts from it: a disabled button stays dimmed.
+  const own = StyleSheet.flatten(style)?.opacity;
+  const opacity = typeof own === 'number' ? own : 1;
   const animated = useAnimatedStyle(() => ({
-    opacity: 1 - 0.1 * pressed.value,
+    opacity: opacity * (1 - 0.1 * pressed.value),
     transform: [{ scale: 1 - (1 - pressedScale) * pressed.value }],
   }));
   return (

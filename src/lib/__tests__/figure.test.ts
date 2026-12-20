@@ -1,9 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { catalog } from '@/catalog/catalog';
+import { seedCatalog } from '@/features/content/seed';
 import type { FigureLabels } from '@/catalog/types';
 
 import { containRect, labelAt, toImagePoint } from '../figure';
+
+/** The courses bundled with the app. */
+const catalog = seedCatalog();
 
 const figure: FigureLabels = {
   width: 1000,

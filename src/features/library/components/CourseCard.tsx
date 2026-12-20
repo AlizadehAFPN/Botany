@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import type { Course } from '@/catalog/types';
 import { useCardCounts } from '@/features/flashcards/hooks';
 import { useChapterProgress } from '@/features/reader/hooks';
+import { chaptersToRead } from '@/features/reader/next';
 import { t } from '@/i18n/fa';
 import { AppText, elevation, Glyph, HeroChip, Icon, PressableScale, ProgressBar, smooth, useLayout, useTheme } from '@/ui';
 
@@ -40,12 +41,15 @@ function DueTag({ count }: { count: number }) {
  * In a row of cards it fills its cell, so the cards of a row end on one line.
  */
 export function CourseCard({ course, now, tile = false }: CourseCardProps) {
+  const catalog = useCatalog();
   const theme = useTheme();
   const { roomy } = useLayout();
   const progress = useChapterProgress();
   const counts = useCardCounts(course.chapterIds, now);
-  const total = course.chapterIds.length;
-  const read = course.chapterIds.filter((id) => progress.data?.get(id)?.completedAt != null).length;
+  // Progress counts the chapters there are to read; the glossary is not one of them.
+  const toRead = chaptersToRead(course.chapterIds);
+  const total = toRead.length;
+  const read = toRead.filter((id) => progress.data?.get(id)?.completedAt != null).length;
   const due = counts?.due ?? 0;
   const art = courseArt(course);
   const shape = [styles.card, smooth, { borderRadius: theme.radius.xl, borderColor: theme.colors.border }, elevation(theme, 'md')];
@@ -80,7 +84,7 @@ export function CourseCard({ course, now, tile = false }: CourseCardProps) {
 
   const questions = catalog.chaptersOf(course.id).reduce((n, c) => n + c.questionIds.length, 0);
   const meta = [
-    t.common.chapters(total),
+    t.common.chapters(course.chapterIds.length),
     counts && counts.total > 0 ? t.common.cards(counts.total) : null,
     questions > 0 ? t.common.questions(questions) : null,
   ].filter(Boolean);

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import { encodeScope } from '@/catalog/scope';
 import type { Course } from '@/catalog/types';
 import { useCardCounts, useNewCardsToday } from '@/features/flashcards/hooks';
@@ -11,6 +11,7 @@ import { AppText, Divider, Icon, PressableScale, SectionHeader, Surface, useThem
 
 /** Every course with what waits in it today; the round button starts that course's review. */
 export function CourseRows({ now }: { now: number }) {
+  const catalog = useCatalog();
   return (
     <>
       <SectionHeader title={t.today.courses} />

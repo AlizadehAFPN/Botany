@@ -6,5 +6,5 @@
     "types": ["node"]
   },
   "include": ["**/*.node.ts", "**/*.node.test.ts", "expo-env.d.ts"],
-  "exclude": ["node_modules", "scripts", "server", "ios", "android"]
+  "exclude": ["node_modules", "scripts", "server", "packages", "ios", "android"]
 }

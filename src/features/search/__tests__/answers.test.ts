@@ -1,0 +1,100 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { seedCatalog } from '@/features/content/seed';
+
+import { buildAnswerIndex, findAnswers, type PassageAnswer } from '../answers';
+import { encodeTarget, lineText } from '../passages';
+import { fold } from '../search';
+
+const P = 'plant-anatomy-physiology.';
+const C = 'chemistry.';
+
+const index = buildAnswerIndex(seedCatalog());
+
+const where = (answer: PassageAnswer | undefined) =>
+  answer ? `${answer.passage.chapterId}#${encodeTarget(answer.passage.target)}` : 'none';
+const textOf = (answer: PassageAnswer) =>
+  fold([answer.passage.title ?? '', ...answer.passage.lines.map(lineText)].join(' ')).replace(/\s+/g, '');
+
+/** Whether one of the first answers is in one of the chapters and says the words. */
+function answers(question: string, chapters: string[], says: string, within = 3): boolean {
+  const wanted = fold(says).replace(/\s+/g, '');
+  return findAnswers(index, question)
+    .passages.slice(0, within)
+    .some((answer) => chapters.includes(answer.passage.chapterId) && textOf(answer).includes(wanted));
+}
+
+describe('findAnswers', () => {
+  it('answers a question in everyday words with the line of the notes that says it', () => {
+    const [top] = findAnswers(index, 'هسته چند غشا داره').passages;
+    expect(top.passage.chapterId).toBe(P + 'nucleus');
+    expect(lineText(top.passage.lines[top.line])).toContain('دو غشا');
+    expect([...top.matched]).toEqual(expect.arrayContaining(['هسته', 'غشا']));
+  });
+
+  it.each<[string, string[], string]>([
+    ['قطر منافذ هسته چقدره', [P + 'nucleus', P + 'terms'], '60 نانومتر'],
+    ['کروماتین چیست', [P + 'nucleus', P + 'terms'], 'کروماتین'],
+    ['نوکلئوپلاسم از چی تشکیل شده', [P + 'nucleus'], 'ترکیب پیچیده'],
+    ['سلول رو کی کشف کرد', [P + 'cell-discovery-ref2'], 'هوک'],
+    ['جنس غشای پلاسمایی', [P + 'plasma-membrane'], 'فسفولیپید'],
+    ['تیغه میانی از چه جنسی است', [P + 'cell-wall-structure-ref2', P + 'terms'], 'پکتی'],
+    ['کار کلروپلاست چیه', [P + 'protoplasm', P + 'terms', P + 'cell-structure-ref2'], 'فتوسنتز'],
+    ['نوترون رو کی کشف کرد', [C + 'proton-neutron', C + 'atomic-structure'], 'چادویک'],
+    ['ایزوتوپ چیه', [C + 'isotopes', C + 'atomic-structure'], 'ایزوتوپ'],
+    ['سری بالمر', [C + 'bohr-modern-model', C + 'atomic-structure'], 'بالمر'],
+  ])('«%s»', (question, chapters, says) => {
+    expect(answers(question, chapters, says)).toBe(true);
+  });
+
+  it('forgives a typo', () => {
+    expect(answers('پلاسمولیس', [P + 'plasma-membrane', P + 'terms'], 'پلاسمولیز')).toBe(true);
+  });
+
+  it('finds nothing for what is not in the notes', () => {
+    for (const question of ['پایتخت فرانسه کجاست', 'قیمت دلار امروز چنده', 'بهترین گوشی موبایل']) {
+      expect(findAnswers(index, question).passages).toEqual([]);
+    }
+  });
+
+  it('asks nothing of a query that is too short', () => {
+    expect(findAnswers(index, 'ه').asked).toBe(false);
+  });
+});
+
+describe('a thing by its scientific or its Persian name', () => {
+  it.each<[string, string]>([
+    ['نوکلئوپلاسم از چی تشکیل شده', 'شیره هسته از چی تشکیل شده'],
+    ['نوکلئوپلاسم چیست', 'شیره هسته چیست'],
+    ['نوکلئوپلاسم چیست', 'نوکلیوپلاسم چیست'],
+    ['ضخامت غشای پلاسمایی', 'ضخامت پلاسمالما'],
+    ['کلروپلاست چند غشا دارد', 'سبزدیسه چند غشا دارد'],
+    ['میتوکندری چیست', 'راکیزه چیست'],
+    ['دیواره اولیه از چه ساخته شده', 'دیواره نخستین از چه ساخته شده'],
+    ['تیغه میانی چیست', 'لاملای میانی چیست'],
+    ['رادیواکتیویته چیست', 'پرتوزایی چیست'],
+  ])('«%s» and «%s» find the same place', (one, other) => {
+    const first = findAnswers(index, one).passages[0];
+    expect(first).toBeDefined();
+    expect(where(findAnswers(index, other).passages[0])).toBe(where(first));
+  });
+
+  it('finds the line that gives the other name', () => {
+    expect(answers('شیره هسته چیست', [P + 'nucleus', P + 'terms'], 'نوکلئوپلاسم')).toBe(true);
+    expect(answers('غشای واکوئل اسمش چیه', [P + 'terms', P + 'cell-structure-ref2', P + 'protoplasm'], 'تونوپلاست')).toBe(true);
+  });
+});
+
+describe('spelling', () => {
+  it.each<[string, string]>([
+    ['سر فسفولیپید آب‌دوسته', 'سر فسفولیپید آبدوسته'],
+    ['ریبوزوم کجا ساخته می‌شود', 'ریبوزوم کجا ساخته میشه'],
+    ['شبکه‌ آندوپلاسمی', 'شبکه آندوپلاسمی'],
+    ['هسته‌ای', 'هسته ای'],
+    ['هسته چند غشا داره', 'هسته چند غشا دارد؟'],
+  ])('«%s» and «%s» are the same question', (one, other) => {
+    const first = findAnswers(index, one).passages[0];
+    expect(first).toBeDefined();
+    expect(where(findAnswers(index, other).passages[0])).toBe(where(first));
+  });
+});

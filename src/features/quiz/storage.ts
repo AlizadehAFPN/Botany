@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { parseJson } from '@/db/database';
+import { withWriteLock } from '@/db/writeLock';
 
 import { grade, score } from './grading';
 import type { AnswerRecord, Attempt, AttemptSummary, ExamConfig, Outcome, QuizItem, QuizResponse } from './types';
@@ -139,6 +140,12 @@ export async function loadAnswerHistory(db: SQLiteDatabase): Promise<Map<string,
   return new Map(rows.map((r) => [r.source_id, { attempts: r.attempts, misses: r.misses }]));
 }
 
+/** Deletes an exam here, and (once synced) on the user's other phones. */
 export async function deleteAttempt(db: SQLiteDatabase, id: string): Promise<void> {
-  await db.runAsync('DELETE FROM exam_attempt WHERE id = ?', id);
+  await withWriteLock(() =>
+    db.withTransactionAsync(async () => {
+      await db.runAsync('DELETE FROM exam_attempt WHERE id = ?', id);
+      await db.runAsync('INSERT INTO exam_deleted (id) VALUES (?) ON CONFLICT (id) DO UPDATE SET synced = 0', id);
+    }),
+  );
 }

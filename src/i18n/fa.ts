@@ -4,6 +4,7 @@
  */
 import type { CalloutVariant, CourseKind } from '@/catalog/types';
 import type { BackdropId } from '@/features/backdrop/photos';
+import type { EditErrorKind } from '@/features/editing/api';
 import { faDigits } from '@/lib/format';
 import type { BackdropMode } from '@/settings/store';
 
@@ -20,7 +21,7 @@ export const t = {
     today: 'امروز',
     library: 'کتابخانه',
     exams: 'آزمون',
-    settings: 'تنظیمات',
+    progress: 'پیشرفت',
   },
 
   common: {
@@ -37,6 +38,7 @@ export const t = {
     delete: 'حذف',
     start: 'شروع',
     retry: 'تلاش دوباره',
+    search: 'جست‌وجو',
     /** List separator. Not '·', which reads like the Persian zero (۰) in Vazirmatn. */
     sep: '، ',
     chapter: 'فصل',
@@ -65,11 +67,10 @@ export const t = {
   today: {
     title: 'امروز',
     reviewTitle: 'مرور امروز',
-    dueLabel: 'کارت آمادهٔ مرور',
-    newLabel: 'کارت جدید',
-    dueNow: (n: number) => `${faDigits(n)} کارت آمادهٔ مرور`,
+    /** Under the big number on the review card: everything that waits today, reviews and new cards together. */
+    waitingLabel: 'کارت برای امروز',
+    waitingDue: (n: number) => `${faDigits(n)} مرور`,
     newAvailable: (n: number) => `${faDigits(n)} کارت جدید`,
-    plusNew: (n: number) => `و ${faDigits(n)} کارت جدید`,
     /** Under the percentage in the middle of the sun dial. */
     dialCaption: 'از امروز',
     caughtUpTitle: 'مرور امروز تمام شد',
@@ -79,14 +80,15 @@ export const t = {
     startReview: 'شروع مرور',
     continueReview: 'ادامهٔ مرور',
     freePractice: 'تمرین آزاد',
-    reviewedToday: 'مرور امروز',
-    accuracy: 'پاسخ درست',
-    learned: 'کارت آموخته',
-    streak: 'روز پیاپی',
-    streakDays: (n: number) => `${faDigits(n)} روز پیاپی`,
-    examAverage: 'میانگین آزمون‌ها',
-    courses: 'درس‌ها',
+    courses: 'درس‌های من',
     upToDate: 'به‌روز',
+    /** The chapter to read next, by how it was reached. */
+    reading: { continue: 'ادامهٔ مطالعه', next: 'فصل بعدی', start: 'شروع مطالعه' },
+    week: 'این هفته',
+    streakDays: (n: number) => `${faDigits(n)} روز پیاپی`,
+    streakNone: 'امروز را شروع کن',
+    weekSummary: (days: number) => `${faDigits(days)} روز مطالعه در این هفته`,
+    weekEmpty: 'این هفته هنوز چیزی نخوانده‌ای',
     field: 'مزرعهٔ مطالعه',
     fieldHint: 'هر خانه یک روز است؛ هرچه سبزتر، مرور بیشتر.',
     fieldSummary: (days: number, weeks: number) => `${faDigits(days)} روز مطالعه در ${faDigits(weeks)} هفتهٔ اخیر`,
@@ -95,15 +97,34 @@ export const t = {
     more: 'زیاد',
     /** First letters of the days of the week, Saturday first. */
     weekdays: ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'],
-    continueReading: 'ادامهٔ مطالعه',
     unfinishedExam: 'آزمون نیمه‌تمام',
     resume: 'ادامه',
-    noContent: 'هنوز محتوایی اضافه نشده',
-    noContentMessage: 'خلاصه‌ها، کارت‌ها و سوال‌ها در پوشهٔ content پروژه اضافه می‌شوند.',
+    noContent: 'هنوز درسی در کتابخانه نیست',
+    noContentMessage: 'از فهرست درس‌ها، درسی را که می‌خواهی بخوانی اضافه کن.',
+    chooseCourses: 'انتخاب درس',
+  },
+
+  /** The progress tab: everything that looks back at what has been studied. */
+  progress: {
+    title: 'پیشرفت',
+    streak: 'روز پیاپی',
+    reviewedToday: 'مرور امروز',
+    accuracy: 'پاسخ درست امروز',
+    cards: 'وضعیت کارت‌ها',
+    courses: 'پیشرفت درس‌ها',
+    chaptersRead: (read: number, total: number) => `${faDigits(read)} از ${faDigits(total)} فصل خوانده شده`,
+    cardsLearned: (grown: number, total: number) => `${faDigits(grown)} از ${faDigits(total)} کارت آموخته`,
+    exams: 'آزمون‌ها',
+    examAverage: 'میانگین آزمون‌های اخیر',
+    examCount: (n: number) => `${faDigits(n)} آزمون تمام‌شده`,
+    noExams: 'هنوز آزمونی نداده‌ای',
   },
 
   library: {
     title: 'کتابخانه',
+    searchHint: 'بپرس یا جست‌وجو کن',
+    manageCourses: 'افزودن یا برداشتن درس',
+    manageCoursesHint: 'درس تازه‌ای به کتابخانه بیاور، یا درسی را بردار.',
     overview: (courses: number, chapters: number, cards: number) =>
       `${faDigits(courses)} درس، ${faDigits(chapters)} فصل، ${faDigits(cards)} کارت`,
     read: 'خوانده‌شده',
@@ -113,7 +134,10 @@ export const t = {
     reviewCount: (n: number) => `مرور ${faDigits(n)} کارت`,
     practiceCourse: 'تمرین آزاد',
     examCourse: 'آزمون از این درس',
+    examPart: 'آزمون از این بخش',
     chaptersHeader: 'فصل‌ها',
+    partsHeader: 'بخش‌ها',
+    partNumber: (n: number, total: number) => `بخش ${faDigits(n)} از ${faDigits(total)}`,
     about: 'دربارهٔ درس',
     source: 'منبع',
     nextUp: 'بعدی',
@@ -122,7 +146,7 @@ export const t = {
 
   /** How far a set of cards has grown. */
   growth: {
-    title: 'رشد کارت‌ها',
+    title: 'وضعیت کارت‌ها',
     seed: 'جدید',
     sprout: 'در حال یادگیری',
     grown: 'آموخته',
@@ -141,7 +165,7 @@ export const t = {
   chapter: {
     flashcards: 'فلش‌کارت',
     reviewCards: (n: number) => `مرور ${faDigits(n)} کارت این فصل`,
-    practiceCards: 'فلش‌کارت‌های این فصل',
+    practiceCards: 'تمرین آزاد کارت‌های این فصل',
     quiz: 'آزمونک',
     readingTime: (n: number) => `${faDigits(n)} دقیقه مطالعه`,
     markRead: 'این فصل را خواندم',
@@ -149,12 +173,17 @@ export const t = {
     noSummary: 'برای این فصل هنوز خلاصه‌ای نوشته نشده.',
     nextChapter: 'فصل بعد',
     lastChapter: 'این آخرین فصل این درس بود.',
+    textSize: 'اندازهٔ متن',
   },
 
   review: {
     title: 'مرور',
     cram: 'تمرین آزاد',
     practiceHint: 'تمرین آزاد است؛ برنامهٔ مرورت تغییر نمی‌کند.',
+    /** The two answers of free practice, where only "did I know it" matters. */
+    practiceRatings: { forgot: 'بلد نبودم', knew: 'بلد بودم' },
+    practiceFinishedTitle: 'تمرین تمام شد',
+    practiceFinishedMessage: (n: number) => `${faDigits(n)} کارت تمرین کردی.`,
     showAnswer: 'نمایش جواب',
     question: 'پرسش',
     answer: 'پاسخ',
@@ -180,6 +209,42 @@ export const t = {
     learningBadge: 'در حال یادگیری',
   },
 
+  /** Editing a flashcard's question from the app (sync codes the panel lets edit). */
+  editQuestion: {
+    title: 'ویرایش پرسش',
+    /** The pencil beside a flashcard's question. */
+    edit: 'ویرایش پرسش این کارت',
+    field: 'متن پرسش',
+    hint: 'برای پررنگ کردن، واژه را میان دو ستاره بگذار: **واژه**. یک خط خالی، بند تازه می‌سازد.',
+    pictures: 'تصویر این کارت سر جایش می‌ماند؛ فقط متن عوض می‌شود.',
+    preview: 'پیش‌نمایش',
+    publishNote: 'با ذخیره، پرسش در خود درس عوض و همان لحظه منتشر می‌شود؛ در پنل دیده می‌شود و گوشی‌های دیگر با همگام‌سازی آن را می‌گیرند.',
+    save: 'ذخیره و انتشار',
+    discardTitle: 'ویرایش کنار گذاشته شود؟',
+    discardMessage: 'تغییری که در پرسش داده‌ای ذخیره نشده است.',
+    discardConfirm: 'کنار بگذار',
+    keepEditing: 'ادامهٔ ویرایش',
+    notEditable: 'این پرسش از داخل برنامه ویرایش نمی‌شود',
+    notEditableMessage: 'تصویر یا قالب‌بندی این پرسش از آنچه این ویرایشگر می‌شناسد پیچیده‌تر است. آن را از پنل ویرایش کن.',
+    /** Why the text cannot be saved as it is; `too_long` gets the limit. */
+    textErrors: {
+      empty: 'پرسش نمی‌تواند خالی باشد.',
+      too_long: (max: number) => `پرسش حداکثر ${faDigits(max)} نویسه می‌تواند داشته باشد.`,
+      image: 'تصویر را از اینجا نمی‌شود افزود؛ از پنل اضافه‌اش کن.',
+      unsupported: 'اینجا فقط متن، پررنگ، کج و فهرست پذیرفته می‌شود. تیتر، جدول و مانند آن را از پنل اضافه کن.',
+    },
+    errors: {
+      offline: 'به سرور نرسید. اینترنت را بررسی کن و دوباره ذخیره کن.',
+      invalid_code: 'کد همگام‌سازی پذیرفته نشد. از صفحهٔ همگام‌سازی دوباره وصل شو.',
+      not_editor: 'این کد اجازهٔ ویرایش درس را ندارد. اجازه را از پنل بگیر.',
+      card_changed: 'این پرسش در این فاصله روی سرور عوض شده است. همگام‌سازی شروع شد؛ بعد از آن دوباره ویرایشش کن.',
+      not_editable: 'این پرسش از داخل برنامه ویرایش نمی‌شود؛ آن را از پنل ویرایش کن.',
+      not_found: 'این کارت هنوز منتشر نشده یا دیگر در درس نیست.',
+      bad_text: 'سرور این متن را نپذیرفت.',
+      server: 'سرور نتوانست پرسش را ذخیره کند. کمی بعد دوباره امتحان کن.',
+    } satisfies Record<EditErrorKind, string>,
+  },
+
   exams: {
     title: 'آزمون',
     newExam: 'آزمون جدید',
@@ -188,8 +253,8 @@ export const t = {
     noHistory: 'هنوز آزمونی نداده‌ای',
     inProgress: 'نیمه‌تمام',
     answered: (a: number, n: number) => `${faDigits(a)} از ${faDigits(n)} پاسخ داده شده`,
-    deleteHint: 'برای حذف یک آزمون، آن را نگه دار.',
     deleteTitle: 'حذف آزمون',
+    deleteLabel: (title: string) => `حذف ${title}`,
     deleteMessage: 'این آزمون و پاسخ‌هایش حذف می‌شود.',
     titleFor: (scope: string) => `آزمون: ${scope}`,
     mixedTitle: (n: number) => `آزمون ترکیبی (${faDigits(n)} فصل)`,
@@ -198,9 +263,13 @@ export const t = {
 
   builder: {
     title: 'ساخت آزمون',
-    chapters: 'فصل‌ها',
-    selectAll: 'همه',
-    selectNone: 'هیچ‌کدام',
+    scope: 'از کدام فصل‌ها؟',
+    chaptersOf: (picked: number, total: number) => `${faDigits(picked)} از ${faDigits(total)} فصل`,
+    selectAll: 'انتخاب همه',
+    selectNone: 'پاک کردن',
+    showChapters: 'نمایش فصل‌ها',
+    hideChapters: 'بستن فصل‌ها',
+    settings: 'تنظیمات آزمون',
     sources: 'منبع سوال‌ها',
     bank: 'بانک سوال',
     bankHint: 'سوال‌های نوشته‌شده',
@@ -220,6 +289,10 @@ export const t = {
     focusWeakHint:
       'بیشتر از کارت‌هایی که احتمال فراموشی‌شان بیشتر است و سوال‌هایی که قبلاً اشتباه جواب داده‌ای؛ چیزهایی که هنوز ندیده‌ای کمتر می‌آیند.',
     readiness: (percent: string) => `آمادگی تخمینی: ${percent} از کارت‌های این فصل‌ها`,
+    /** Above the start button: what the exam will be. */
+    summary: (questions: number, chapters: number, time: string) =>
+      `${faDigits(questions)} سوال از ${faDigits(chapters)} فصل، ${time}`,
+    summaryNoLimit: 'بدون محدودیت زمان',
     start: 'شروع آزمون',
     nothingSelected: 'حداقل یک فصل و یک منبع انتخاب کن.',
     noQuestions: 'در فصل‌های انتخاب‌شده سوالی پیدا نشد.',
@@ -254,6 +327,8 @@ export const t = {
     retryMistakes: 'تکرار اشتباه‌ها',
     newExam: 'آزمون جدید',
     review: 'مرور سوال‌ها',
+    filterAll: (n: number) => `همه (${faDigits(n)})`,
+    filterMistakes: (n: number) => `اشتباه‌ها (${faDigits(n)})`,
     perfect: 'عالی! همه را درست جواب دادی.',
   },
 
@@ -271,6 +346,8 @@ export const t = {
 
   settings: {
     title: 'تنظیمات',
+    account: 'همگام‌سازی و درس‌ها',
+    coursesCount: (n: number) => `${faDigits(n)} درس در کتابخانه`,
     appearance: 'ظاهر',
     theme: 'پوسته',
     themeOptions: { system: 'خودکار', light: 'روشن', dark: 'تیره' },
@@ -317,32 +394,136 @@ export const t = {
     dappled: 'سایه‌روشن',
   } satisfies Record<BackdropId, string>,
 
+  courses: {
+    title: 'مدیریت درس‌ها',
+    studying: 'در کتابخانهٔ تو',
+    others: 'درس‌های دیگر',
+    none: 'درسی برای افزودن نیست',
+    noneMessage: 'وقتی درس تازه‌ای منتشر شود، با همگام‌سازی اینجا دیده می‌شود.',
+    notConnected: 'برای دیدن و دریافت درس‌های تازه، اول با کد دعوتت وصل شو.',
+    openSync: 'اتصال با کد دعوت',
+    syncHint: 'درس‌های تازه و نسخه‌های به‌روزشده با همگام‌سازی می‌آیند.',
+    add: 'افزودن',
+    addAndDownload: (size: string) => `افزودن و دریافت (${size})`,
+    download: 'دریافت درس',
+    remove: 'برداشتن',
+    inLibrary: 'در کتابخانه',
+    waiting: 'منتظر دریافت',
+    waitingHint: 'با دکمهٔ «دریافت درس» یا همگام‌سازی، روی گوشی می‌آید.',
+    updateWaiting: 'نسخهٔ تازه آماده است',
+    updateHint: 'با همگام‌سازی، نسخهٔ تازه جای این نسخه را می‌گیرد. پیشرفتت می‌ماند.',
+    archived: 'دیگر ارائه نمی‌شود',
+    needsConnection: 'برای دریافت این درس اول با کد دعوت وصل شو.',
+    removeTitle: (title: string) => `«${title}» از کتابخانه برداشته شود؟`,
+    removeMessage: 'درس از این گوشی برداشته می‌شود ولی پیشرفتت در آن می‌ماند و با افزودن دوباره برمی‌گردد.',
+    removeArchivedMessage:
+      'این درس دیگر ارائه نمی‌شود: اگر برداشته شود دوباره نمی‌توانی اضافه‌اش کنی. پیشرفتت در آن می‌ماند.',
+    removeConfirm: 'برداشتن',
+  },
+
   sync: {
-    title: 'همگام‌سازی بین گوشی‌ها',
-    intro:
-      'پیشرفتت را روی همهٔ گوشی‌هایت یکی نگه دار. روی گوشی اول یک کد بساز و روی گوشی‌های دیگر همان کد را وارد کن.',
-    create: 'ساخت کد همگام‌سازی',
-    enterLabel: 'کد همگام‌سازی داری؟',
+    title: 'همگام‌سازی',
+    /** The round button beside every tab's title, by what a tap does. */
+    buttonConnect: 'اتصال همگام‌سازی',
+    buttonSync: 'همگام‌سازی',
+    buttonError: 'خطای همگام‌سازی',
+    notConnected: 'وصل نیست',
+    connected: 'وصل است',
+    ago: (span: string) => `${span} پیش`,
+    intro: 'با کد دعوتت وصل شو تا پیشرفتت روی همهٔ گوشی‌هایت یکی بماند و درس‌های تازه به برنامه بیاید.',
+    enterLabel: 'کد دعوت',
     enterPlaceholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX',
     connect: 'اتصال',
     codeLabel: 'کد همگام‌سازی',
     codeHint: 'این کد را روی گوشی دیگرت وارد کن. مثل رمز نگهش دار: هر کس آن را داشته باشد به پیشرفتت دسترسی دارد.',
     share: 'فرستادن کد',
-    syncNow: 'همگام‌سازی الان',
-    syncing: 'در حال همگام‌سازی…',
+    syncNow: 'همگام‌سازی',
+    manualHint: 'همگام‌سازی فقط با زدن این دکمه انجام می‌شود: پیشرفتت فرستاده می‌شود و درس‌های تازه و به‌روزشده می‌آید.',
+    syncingProgress: 'در حال همگام‌سازی پیشرفت…',
+    syncingCourses: 'در حال به‌روز کردن درس‌ها…',
     neverSynced: 'هنوز همگام نشده',
     lastSynced: (when: string) => `آخرین همگام‌سازی: ${when}`,
     justNow: 'همین الان',
     disconnect: 'قطع همگام‌سازی در این گوشی',
     disconnectTitle: 'همگام‌سازی این گوشی قطع شود؟',
     disconnectMessage:
-      'پیشرفت روی این گوشی می‌ماند ولی دیگر همگام نمی‌شود. با وارد کردن دوبارهٔ همین کد می‌توانی دوباره وصل شوی.',
+      'پیشرفت و درس‌ها روی این گوشی می‌ماند ولی دیگر همگام نمی‌شود. با وارد کردن دوبارهٔ همین کد می‌توانی دوباره وصل شوی.',
     disconnectConfirm: 'قطع',
     errors: {
-      offline: 'به سرور همگام‌سازی وصل نشد. اینترنت را بررسی کن؛ هر وقت وصل شد خودش همگام می‌شود.',
+      offline: 'به سرور وصل نشد. اینترنت را بررسی کن و دوباره دکمهٔ همگام‌سازی را بزن.',
       invalid_code: 'این کد شناخته نشد. کد را دوباره بررسی کن.',
-      server: 'سرور همگام‌سازی خطا داد. بعداً دوباره تلاش می‌شود.',
+      server: 'سرور خطا داد. کمی بعد دوباره همگام‌سازی کن.',
       badFormat: 'کد باید ۲۴ حرف و عدد انگلیسی باشد.',
+    },
+  },
+
+  search: {
+    title: 'جست‌وجو و پرسش',
+    placeholder: 'سؤال یا واژه‌ای از جزوه',
+    hint: 'سؤالت را همان‌طور که به ذهنت می‌رسد بنویس. جوابش از خود جزوه پیدا می‌شود، بی‌اینترنت، و با یک ضربه به همان جای جزوه می‌روی.',
+    examples: 'مثلاً',
+    answer: 'جواب در جزوه',
+    continues: 'ادامه‌اش در جزوه…',
+    openAt: 'دیدن در جزوه',
+    elsewhere: 'جاهای دیگر جزوه',
+    chapters: 'فصل‌ها',
+    cards: 'کارت‌ها',
+    none: 'جوابی در جزوه پیدا نشد',
+    noneMessage: 'با واژه‌های دیگری بپرس؛ اسم علمی یا فارسی‌اش را هم امتحان کن.',
+    openChapter: 'رفتن به فصل',
+    clear: 'پاک کردن جست‌وجو',
+  },
+
+  ask: {
+    title: 'پرسش از جزوه',
+    /** The way in, at the end of a chapter. */
+    entryTitle: 'سؤالی ماند؟',
+    entryMessage: 'بپرس؛ اول جزوهٔ همین فصل نگاه می‌شود و اگر لازم شد بقیهٔ جزوه.',
+    /** What the questions are about: the page they were asked from, or everything. */
+    pageCard: 'کارت روی صفحه',
+    pageCourse: 'درس',
+    pageFirst: 'اولویت با همین صفحه است',
+    introTitle: 'هر چه از این فصل می‌خواهی بپرس',
+    introCardTitle: 'دربارهٔ این کارت بپرس',
+    introCourseTitle: 'دربارهٔ این درس بپرس',
+    introAllTitle: 'از همهٔ جزوه‌ها بپرس',
+    introMessage: 'اول جزوهٔ همین صفحه نگاه می‌شود و اگر جواب جای دیگری بود، بقیهٔ جزوه؛ آنچه در جزوه نیست، با «تکمیلی» جدا می‌شود.',
+    introAllMessage: 'جواب از جزوهٔ همهٔ درس‌ها نوشته می‌شود؛ آنچه در جزوه نیست، با «تکمیلی» جدا می‌شود.',
+    cardStarters: [
+      'این کارت را ساده توضیح بده.',
+      'یک مثال برای این کارت بزن.',
+      'این کارت به کجای فصل مربوط است؟',
+      'از موضوع این کارت یک تست چهارگزینه‌ای بساز.',
+    ],
+    courseStarters: ['این درس دربارهٔ چیست؟', 'فصل‌های این درس را در چند خط معرفی کن.'],
+    starters: [
+      'این فصل را در چند خط خلاصه کن.',
+      'مهم‌ترین نکته‌های امتحانی این فصل کدام‌اند؟',
+      'از این فصل سه تست چهارگزینه‌ای بساز.',
+      'سخت‌ترین مفهوم این فصل را ساده توضیح بده.',
+    ],
+    placeholder: 'سؤالت را بپرس…',
+    send: 'فرستادن پرسش',
+    stop: 'توقف نوشتن جواب',
+    stopped: 'نوشتن جواب را متوقف کردی.',
+    cut: 'جواب بلند بود و نیمه‌کاره ماند.',
+    more: 'ادامه بده',
+    morePrompt: 'ادامهٔ جواب قبلی را بنویس.',
+    retry: 'دوباره بپرس',
+    caution: 'جواب را با جزوه بسنج؛ ممکن است اشتباه کند.',
+    clear: 'پاک کردن گفتگو',
+    clearTitle: 'این گفتگو پاک شود؟',
+    clearMessage: 'پرسش‌ها و جواب‌های این گفتگو پاک می‌شوند.',
+    clearConfirm: 'پاک کن',
+    connectTitle: 'اول همگام‌سازی را وصل کن',
+    connectMessage: 'پرسش‌ها از راه سرور همگام‌سازی جواب داده می‌شوند. با کد همگام‌سازی‌ات وصل شو.',
+    connect: 'رفتن به همگام‌سازی',
+    errors: {
+      offline: 'به سرور نرسید. اینترنت را بررسی کن و دوباره بپرس.',
+      invalid_code: 'کد همگام‌سازی پذیرفته نشد. از صفحهٔ همگام‌سازی دوباره وصل شو.',
+      limit: (time: string) => `سهمیهٔ رایگان امروز تمام شد. از ساعت ${faDigits(time)} دوباره می‌شود پرسید.`,
+      server: 'سرور نتوانست جواب بدهد. کمی بعد دوباره بپرس.',
+      broken: 'جواب نیمه‌کاره ماند. دوباره بپرس.',
     },
   },
 

@@ -10,6 +10,7 @@
  * scene again and keeps its paper colors.
  */
 import { Image } from 'expo-image';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -137,6 +138,16 @@ export const sceneShadow: TextStyle = {
 /** The height of a stack screen's (transparent) header, status bar included. */
 export function useHeaderInset(): number {
   return useSafeAreaInsets().top + (Platform.OS === 'ios' ? 44 : 56);
+}
+
+/**
+ * The same for a screen shown as a sheet over another (`presentation: 'modal'`): its header is the
+ * sheet's own, with no status bar above it and taller than a page's, so the stack's measure of it is used.
+ */
+export function useSheetHeaderInset(): number {
+  const measured = useContext(HeaderHeightContext);
+  const page = useHeaderInset();
+  return measured || page;
 }
 
 /**

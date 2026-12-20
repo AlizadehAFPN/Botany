@@ -23,7 +23,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, typ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import type { FigureLabel, FigureLabels } from '@/catalog/types';
 import { t } from '@/i18n/fa';
 import { containRect, labelAt, toImagePoint, type ContainRect } from '@/lib/figure';
@@ -77,6 +77,7 @@ function useFigureState(store: FigureStore): FigureState {
 }
 
 export default function ImageViewerScreen() {
+  const catalog = useCatalog();
   const { asset, caption, figure: figureParam } = useLocalSearchParams<{ asset: string; caption?: string; figure?: string }>();
   const source = asset ? catalog.image(asset) : undefined;
   const figure = asset && figureParam === '1' ? catalog.figure(asset) : undefined;

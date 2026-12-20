@@ -46,3 +46,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Vercel CLI link for the admin panel (deployed from the repository root)
+/.vercel

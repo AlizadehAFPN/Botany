@@ -9,6 +9,7 @@
     "@tanstack/react-query": "^5.108.7",
     "expo": "~58.1.2",
     "expo-constants": "~58.0.16",
+    "expo-file-system": "~58.0.17",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
@@ -20,6 +21,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "marked": "^18.4.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -42,7 +44,6 @@
     "image-size": "^2.3.0",
     "jest": "^30.5.2",
     "jest-expo": "^58.0.16",
-    "marked": "^18.4.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "yaml": "^2.9.1",
@@ -55,10 +56,12 @@
     "content": "tsx scripts/content/build.ts",
     "content:watch": "tsx scripts/content/build.ts --watch",
     "content:check": "tsx scripts/content/build.ts --check",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p scripts && tsc --noEmit -p server/sync",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p scripts && tsc --noEmit -p packages/content-core && tsc --noEmit -p packages/content-core/test && tsc --noEmit -p server/sync && tsc --noEmit -p server/sync/test",
     "lint": "expo lint",
     "test": "jest",
-    "check": "yarn content:check && yarn typecheck && yarn lint && yarn test"
+    "test:content": "node --import tsx --test packages/content-core/test/*.node.ts",
+    "test:server": "node --import tsx --test server/sync/test/api.e2e.ts server/sync/test/editor.e2e.ts",
+    "check": "yarn content:check && yarn typecheck && yarn lint && yarn test && yarn test:content"
   },
   "private": true,
   "jest": {

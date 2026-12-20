@@ -6,13 +6,23 @@
  * value differs has a change to send. The app's own writes never touch these columns,
  * so they need no changes for sync.
  *
+ * Finished exams are sent whole, once (`exam_attempt.synced`); exams deleted on this phone
+ * are listed in exam_deleted until the server has heard of it.
+ *
  * Merge rules (the same on the server): a card takes its most recent review; reviews are
- * all kept; a chapter takes its latest opening and its latest read/unread change.
+ * all kept; a chapter takes its latest opening and its latest read/unread change; a
+ * finished exam never changes, and a deleted one stays deleted.
  * Callers hold the write lock and a transaction around the writes.
  */
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { Changes, SyncCard, SyncChapter, SyncLog } from './types';
+import { parseJson } from '@/db/database';
+
+import type { Changes, Confirmed, PulledExam, SyncCard, SyncChapter, SyncExam, SyncExamAnswer, SyncLog } from './types';
+
+/** The server takes at most 100 exams and a 2 MB body per push; exams can be large, so fewer go. */
+const EXAMS_PER_PUSH = 50;
+const EXAM_BYTES_PER_PUSH = 1_000_000;
 
 const later = (a: string, b: string) => `COALESCE(${a}, -1) > COALESCE(${b}, -1)`;
 
@@ -35,7 +45,55 @@ export async function collectLocalChanges(db: SQLiteDatabase, limit: number): Pr
      WHERE synced = 0 ORDER BY id LIMIT ?`,
     limit - cards.length - chapters.length,
   );
-  return { cards, logs, chapters };
+  const deletes = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM exam_deleted WHERE synced = 0 LIMIT ?',
+    limit - cards.length - chapters.length - logs.length,
+  );
+  const exams = await collectExams(db, Math.min(EXAMS_PER_PUSH, limit - cards.length - chapters.length - logs.length - deletes.length));
+  return { cards, logs, chapters, exams, exam_deletes: deletes.map((d) => d.id) };
+}
+
+/** Finished exams the server does not have yet, oldest first, about EXAM_BYTES_PER_PUSH of them (at least one). */
+async function collectExams(db: SQLiteDatabase, limit: number): Promise<SyncExam[]> {
+  if (limit <= 0) return [];
+  const sizes = await db.getAllAsync<{ id: string; size: number }>(
+    `SELECT a.id, length(a.config) + length(a.items)
+       + COALESCE((SELECT SUM(length(COALESCE(e.response, '')) + 100) FROM exam_answer e WHERE e.attempt_id = a.id), 0) AS size
+     FROM exam_attempt a WHERE a.finished_at IS NOT NULL AND a.synced = 0 ORDER BY a.finished_at LIMIT ?`,
+    limit,
+  );
+  const ids: string[] = [];
+  let bytes = 0;
+  for (const { id, size } of sizes) {
+    if (ids.length > 0 && bytes + size > EXAM_BYTES_PER_PUSH) break;
+    ids.push(id);
+    bytes += size;
+  }
+  if (ids.length === 0) return [];
+  return db.getAllAsync<SyncExam>(
+    `SELECT a.id, a.title, a.config, a.items, a.started_at, a.finished_at, a.score, a.correct_count, a.total,
+       (SELECT json_group_array(json_object('position', position, 'source_id', source_id, 'response', response,
+                                            'outcome', outcome, 'answered_at', answered_at))
+        FROM (SELECT * FROM exam_answer WHERE attempt_id = a.id ORDER BY position)) AS answers
+     FROM exam_attempt a WHERE a.id IN (SELECT value FROM json_each(?)) ORDER BY a.finished_at`,
+    JSON.stringify(ids),
+  );
+}
+
+/** Records that the server now has these exams, and these deletions. */
+export async function markExamsSynced(db: SQLiteDatabase, changes: Pick<Changes, 'exams' | 'exam_deletes'>): Promise<void> {
+  if (changes.exams.length > 0) {
+    await db.runAsync(
+      'UPDATE exam_attempt SET synced = 1 WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(changes.exams.map((e) => e.id)),
+    );
+  }
+  if (changes.exam_deletes.length > 0) {
+    await db.runAsync(
+      'UPDATE exam_deleted SET synced = 1 WHERE id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(changes.exam_deletes),
+    );
+  }
 }
 
 export async function markLogsSynced(db: SQLiteDatabase, uids: readonly string[]): Promise<void> {
@@ -47,10 +105,14 @@ export async function markLogsSynced(db: SQLiteDatabase, uids: readonly string[]
 }
 
 /** Merges rows the server sent and records them as confirmed. */
-export async function applyRemote(db: SQLiteDatabase, changes: Changes): Promise<void> {
+export async function applyRemote(
+  db: SQLiteDatabase,
+  changes: Confirmed & { logs?: SyncLog[]; exams?: PulledExam[] },
+): Promise<void> {
   for (const c of changes.cards) await applyCard(db, c);
-  for (const l of changes.logs) await applyLog(db, l);
+  for (const l of changes.logs ?? []) await applyLog(db, l);
   for (const ch of changes.chapters) await applyChapter(db, ch);
+  for (const e of changes.exams ?? []) await applyExam(db, e);
 }
 
 async function applyCard(db: SQLiteDatabase, c: SyncCard): Promise<void> {
@@ -111,6 +173,48 @@ async function applyChapter(db: SQLiteDatabase, ch: SyncChapter): Promise<void> 
   );
 }
 
+async function applyExam(db: SQLiteDatabase, e: PulledExam): Promise<void> {
+  if (e.deleted) {
+    await db.runAsync('DELETE FROM exam_attempt WHERE id = ?', e.id);
+    // Deleted here too and not sent yet: the server already knows.
+    await db.runAsync('UPDATE exam_deleted SET synced = 1 WHERE id = ?', e.id);
+    return;
+  }
+  // Deleted on this phone, and the deletion is on its way to the server.
+  if (await db.getFirstAsync('SELECT 1 FROM exam_deleted WHERE id = ?', e.id)) return;
+  const inserted = await db.runAsync(
+    `INSERT INTO exam_attempt (id, title, config, items, started_at, finished_at, score, correct_count, total, synced)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+     ON CONFLICT (id) DO NOTHING`,
+    e.id,
+    e.title,
+    e.config,
+    e.items,
+    e.started_at,
+    e.finished_at,
+    e.score,
+    e.correct_count,
+    e.total,
+  );
+  if (inserted.changes === 0) {
+    // This phone's own exam, back from the server.
+    await db.runAsync('UPDATE exam_attempt SET synced = 1 WHERE id = ?', e.id);
+    return;
+  }
+  for (const a of parseJson<SyncExamAnswer[]>(e.answers, [])) {
+    await db.runAsync(
+      `INSERT INTO exam_answer (attempt_id, position, source_id, response, outcome, answered_at)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (attempt_id, position) DO NOTHING`,
+      e.id,
+      a.position,
+      a.source_id,
+      a.response,
+      a.outcome,
+      a.answered_at,
+    );
+  }
+}
+
 export async function getPullCursor(db: SQLiteDatabase): Promise<number> {
   const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM sync_state WHERE key = 'pull_cursor'");
   const cursor = Number(row?.value ?? 0);
@@ -133,6 +237,8 @@ export async function resetSyncMarkers(db: SQLiteDatabase): Promise<void> {
     UPDATE card_state SET synced_last_review = NULL;
     UPDATE review_log SET synced = 0;
     UPDATE chapter_progress SET synced_opened_at = NULL, synced_completed_updated_at = NULL;
+    UPDATE exam_attempt SET synced = 0;
+    UPDATE exam_deleted SET synced = 0;
     DELETE FROM sync_state;
   `);
 }

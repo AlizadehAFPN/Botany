@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { catalog } from '@/catalog/catalog';
+import { getCatalog } from '@/catalog/store';
 import { queryKeys, useInvalidateProgress } from '@/db/queries';
 import { loadCardStates } from '@/features/flashcards/storage';
 import { randomId, randomSeed } from '@/lib/random';
@@ -53,7 +53,7 @@ export function useCreateExam() {
             now: startedAt,
           });
       }
-      const items = buildExamItems(catalog, config, weaknessOf);
+      const items = buildExamItems(getCatalog(), config, weaknessOf);
       if (items.length === 0) return null;
       const id = randomId('e');
       await createAttempt(db, { id, title, config, items, startedAt });

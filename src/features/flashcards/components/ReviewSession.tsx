@@ -3,21 +3,24 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import { scopeChapterIds, type Scope } from '@/catalog/scope';
 import { useInvalidateProgress } from '@/db/queries';
+import { useAskFocus } from '@/features/ask/focus';
+import { useCanEdit } from '@/features/editing/access';
 import { t } from '@/i18n/fa';
 import { faDigits, timestamp } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { AppText, Button, EmptyState, Glyph, HeroCard, lowered, Pill, ProgressBar, Screen, SunDial, Surface, useLayout, useTheme } from '@/ui';
 
-import { courseOfCard, useScheduler } from '../hooks';
+import { questionMarkdown } from '../../../../packages/content-core/src/question';
+import { useScheduler } from '../hooks';
 import { nextDueText } from '../labels';
 import { buildQueue, comesBackInSession, nextDueTime, requeue, type NewLimit, type SessionMode } from '../queue';
 import { RATINGS, type CardSchedule, type Rating } from '../scheduler';
 import { recordReview } from '../storage';
 import { FlashcardView } from './FlashcardView';
-import { RATING_COLORS, RatingBar } from './RatingBar';
+import { PRACTICE_RATINGS, RATING_COLORS, RatingBar } from './RatingBar';
 
 interface SessionState {
   queue: string[];
@@ -40,6 +43,7 @@ export interface ReviewSessionProps {
 }
 
 export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSessionProps) {
+  const catalog = useCatalog();
   const db = useSQLiteContext();
   const theme = useTheme();
   const layout = useLayout();
@@ -47,13 +51,14 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   const lower = lowered(layout);
   const invalidate = useInvalidateProgress();
   const scheduler = useScheduler();
+  const canEdit = useCanEdit();
 
   const [session, setSession] = useState<SessionState>(() => {
     const now = Date.now();
-    const cardIds = catalog.cardsIn(scopeChapterIds(scope)).map((c) => c.id);
+    const cardIds = catalog.cardsIn(scopeChapterIds(catalog, scope)).map((c) => c.id);
     const nextDue = nextDueTime(cardIds, initialStates);
     return {
-      queue: buildQueue({ cardIds, states: initialStates, now, mode, newLimit, courseOf: courseOfCard }),
+      queue: buildQueue({ cardIds, states: initialStates, now, mode, newLimit, courseOf: (id) => catalog.card(id)?.courseId }),
       index: 0,
       revealed: false,
       states: new Map(initialStates),
@@ -67,6 +72,8 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   const cardId = session.queue[session.index];
   const card = cardId ? catalog.card(cardId) : undefined;
   const current = cardId ? (session.states.get(cardId) ?? null) : null;
+  // A question asked now is most likely about the card on screen.
+  useAskFocus(card ? { kind: 'card', cardId: card.id } : null);
 
   const reveal = () => {
     haptics.tap();
@@ -113,7 +120,7 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   };
 
   if (session.queue.length === 0) {
-    const hasCards = catalog.cardsIn(scopeChapterIds(scope)).length > 0;
+    const hasCards = catalog.cardsIn(scopeChapterIds(catalog, scope)).length > 0;
     return (
       <Screen bottomInset width="narrow" contentStyle={{ paddingTop: lower }}>
         <EmptyState
@@ -136,7 +143,7 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
         width="narrow"
         contentStyle={{ paddingTop: lower }}
         footer={<Button label={t.common.done} size="lg" onPress={() => router.back()} fullWidth />}>
-        <Finished reviewed={reviewed} tally={session.tally} />
+        <Finished reviewed={reviewed} tally={session.tally} practice={mode === 'all'} />
       </Screen>
     );
   }
@@ -148,7 +155,7 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
       footer={
         session.revealed ? (
           mode === 'all' ? (
-            <RatingBar onRate={rate} hint={t.review.practiceHint} />
+            <RatingBar practice onRate={rate} hint={t.review.practiceHint} />
           ) : (
             <RatingBar preview={scheduler.preview(current, now)} now={now} onRate={rate} />
           )
@@ -172,14 +179,22 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
         isNew={current === null}
         isLearning={current !== null && scheduler.isLearning(current)}
         onReveal={reveal}
+        // Codes the panel lets edit get a pencil on questions the editor can write back exactly.
+        onEdit={
+          canEdit && questionMarkdown(card.front) !== null
+            ? () => router.push({ pathname: '/edit-question', params: { cardId: card.id } })
+            : undefined
+        }
       />
     </Screen>
   );
 }
 
 /** The end of a session: a full sun, and how the answers went. */
-function Finished({ reviewed, tally }: { reviewed: number; tally: Record<Rating, number> }) {
+function Finished({ reviewed, tally, practice }: { reviewed: number; tally: Record<Rating, number>; practice: boolean }) {
   const theme = useTheme();
+  // Free practice has two answers; known first, as the bar reads from what went well.
+  const parts = practice ? [...PRACTICE_RATINGS].reverse() : RATINGS.map((rating) => ({ rating, label: t.review.ratings[rating] }));
   return (
     <>
       <HeroCard pattern="rings" seed={3} style={styles.finished}>
@@ -187,23 +202,23 @@ function Finished({ reviewed, tally }: { reviewed: number; tally: Record<Rating,
           <Glyph name="flower-tulip" size={42} color="onHero" />
         </SunDial>
         <AppText variant="headline" weight="extrabold" color="onHero" align="center">
-          {t.review.finishedTitle}
+          {practice ? t.review.practiceFinishedTitle : t.review.finishedTitle}
         </AppText>
         <AppText color="onHeroMuted" align="center">
-          {t.review.finishedMessage(reviewed)}
+          {practice ? t.review.practiceFinishedMessage(reviewed) : t.review.finishedMessage(reviewed)}
         </AppText>
       </HeroCard>
       <Surface style={styles.result}>
         <AppText weight="bold">{t.review.sessionResult}</AppText>
         <View style={[styles.bar, { backgroundColor: theme.colors.surfaceMuted }]}>
-          {RATINGS.map((rating) =>
+          {parts.map(({ rating }) =>
             tally[rating] > 0 ? (
               <View key={rating} style={[styles.barPart, { flex: tally[rating], backgroundColor: theme.colors[RATING_COLORS[rating].fg] }]} />
             ) : null,
           )}
         </View>
         <View style={styles.tally}>
-          {RATINGS.map((rating) => (
+          {parts.map(({ rating, label }) => (
             <View key={rating} style={styles.tallyItem}>
               <View style={styles.tallyValue}>
                 <View style={[styles.dot, { backgroundColor: theme.colors[RATING_COLORS[rating].fg] }]} />
@@ -212,7 +227,7 @@ function Finished({ reviewed, tally }: { reviewed: number; tally: Record<Rating,
                 </AppText>
               </View>
               <AppText variant="caption" color="textMuted">
-                {t.review.ratings[rating]}
+                {label}
               </AppText>
             </View>
           ))}

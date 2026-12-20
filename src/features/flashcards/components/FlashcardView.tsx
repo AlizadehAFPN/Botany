@@ -1,14 +1,14 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
-import { catalog } from '@/catalog/catalog';
+import { useCatalog } from '@/catalog/store';
 import { isFromLecture } from '@/catalog/labels';
 import type { Flashcard } from '@/catalog/types';
 import { t } from '@/i18n/fa';
 import { useSettings } from '@/settings/store';
 import { mix } from '@/ui/color';
 import { RichContent } from '@/ui/rich/RichContent';
-import { AppText, elevation, Icon, Pill, smooth, useLayout, useTheme } from '@/ui';
+import { AppText, elevation, Icon, Pill, PressableScale, smooth, useLayout, useTheme } from '@/ui';
 
 export interface FlashcardViewProps {
   card: Flashcard;
@@ -16,10 +16,13 @@ export interface FlashcardViewProps {
   isNew: boolean;
   isLearning: boolean;
   onReveal: () => void;
+  /** Opens the question in the editor; the pencil shows only when given (codes that may edit). */
+  onEdit?: () => void;
 }
 
 /** One flashcard, on top of the deck: the question, and — once revealed — the answer underneath it. */
-export function FlashcardView({ card, revealed, isNew, isLearning, onReveal }: FlashcardViewProps) {
+export function FlashcardView({ card, revealed, isNew, isLearning, onReveal, onEdit }: FlashcardViewProps) {
+  const catalog = useCatalog();
   const theme = useTheme();
   const { roomy, height } = useLayout();
   // On a tablet the card stands taller the taller the window is; the answer still grows it downwards.
@@ -50,14 +53,27 @@ export function FlashcardView({ card, revealed, isNew, isLearning, onReveal }: F
         </View>
 
         <View style={styles.side}>
-          <Label text={t.review.question} color={theme.colors.primary} />
+          <View style={styles.sideHead}>
+            <SideLabel text={t.review.question} color={theme.colors.primary} />
+            {onEdit ? (
+              <PressableScale
+                onPress={onEdit}
+                pressedScale={0.9}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t.editQuestion.edit}
+                style={[styles.edit, { backgroundColor: theme.colors.surfaceMuted, borderColor: border }]}>
+                <Icon name="create-outline" size={16} color="textMuted" />
+              </PressableScale>
+            ) : null}
+          </View>
           <RichContent blocks={card.front} scale={scale * 1.08} compact />
         </View>
 
         {revealed ? (
           <Animated.View entering={FadeInDown.duration(240)} style={styles.side}>
             <View style={[styles.rule, { backgroundColor: border }]} />
-            <Label text={t.review.answer} color={accentBright} />
+            <SideLabel text={t.review.answer} color={accentBright} />
             <RichContent blocks={card.back} scale={scale} compact />
           </Animated.View>
         ) : (
@@ -74,7 +90,7 @@ export function FlashcardView({ card, revealed, isNew, isLearning, onReveal }: F
 }
 
 /** "Question" / "Answer", opened by the leaf mark. */
-function Label({ text, color }: { text: string; color: string }) {
+export function SideLabel({ text, color }: { text: string; color: string }) {
   return (
     <View style={styles.label}>
       <View style={[styles.leaf, { backgroundColor: color }]} />
@@ -96,6 +112,9 @@ const styles = StyleSheet.create({
   cardRoomy: { padding: 30, gap: 22 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   side: { gap: 12 },
+  sideHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  // Taller than the label: it reaches into the gaps around the row instead of pushing the text down.
+  edit: { width: 30, height: 30, marginVertical: -5, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   label: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   leaf: {
     width: 10,

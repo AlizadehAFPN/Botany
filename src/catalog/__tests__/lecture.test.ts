@@ -1,7 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { catalog } from '../catalog';
+import { seedCatalog } from '@/features/content/seed';
+
 import { isFromLecture, LECTURE_TAG } from '../labels';
+
+/** The courses bundled with the app. */
+const catalog = seedCatalog();
 
 describe('lecture (جزوه) marking', () => {
   it('detects the lecture tag on a card', () => {

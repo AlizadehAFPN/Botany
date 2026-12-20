@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "panel (staging)",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd panel && set -a && . ~/.config/botany-sync/panel-dev.env && set +a && ADMIN_TOKEN_FILE=~/.config/botany-sync/admin-staging.env PANEL_DEV_LOGIN=1 exec npx next dev --port 3100"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "app (Metro 8083)",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "expo",
+        "start",
+        "--port",
+        "8083"
+      ],
+      "port": 8083
+    }
+  ]
+}

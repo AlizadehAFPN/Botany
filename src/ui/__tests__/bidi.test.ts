@@ -28,6 +28,15 @@ describe('detectDirection', () => {
     expect(detectDirection('سل ab', 'ltr')).toBe('rtl');
   });
 
+  it('does not count formulas set apart in directional isolates', () => {
+    const iso = (s: string) => `⁦${s}⁩`;
+    expect(detectDirection(`ب) ${iso('1.6022 × 10⁻¹⁹ ÷ 6.64 × 10⁻²⁴ = 2.41 × 10⁴ C/g')}`)).toBe('rtl');
+    expect(detectDirection(`| تامسون | ${iso('evH = eE → v = E/H')} | ${iso('e/m = E/rH²')} |`)).toBe('rtl');
+    expect(detectDirection(iso('x = (m₂ − M) / (m₂ − m₁)'), 'rtl')).toBe('rtl');
+    expect(detectDirection(iso('Ze²/r² = mv²/r'), 'ltr')).toBe('ltr');
+    expect(detectDirection(`Allium cepa ${iso('n = 8')}`, 'rtl')).toBe('ltr');
+  });
+
   it('falls back when there are no letters', () => {
     expect(detectDirection('1-2 (3)', 'rtl')).toBe('rtl');
     expect(detectDirection('', 'ltr')).toBe('ltr');

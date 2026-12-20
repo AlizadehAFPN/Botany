@@ -9,16 +9,20 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { SyncErrorKind } from './api';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error';
+/** What a running sync is doing: study progress first, then courses. */
+export type SyncPhase = 'progress' | 'courses';
 
 interface SyncStore {
   /** The sync code this phone is connected with, or null when sync is off. */
   code: string | null;
   lastSyncedAt: number | null;
   status: SyncStatus;
+  phase: SyncPhase;
   error: SyncErrorKind | null;
   connect: (code: string) => void;
   disconnect: () => void;
   started: () => void;
+  setPhase: (phase: SyncPhase) => void;
   succeeded: (at: number) => void;
   failed: (error: SyncErrorKind) => void;
 }
@@ -37,10 +41,12 @@ export const useSyncStore = create<SyncStore>()(
       code: null,
       lastSyncedAt: null,
       status: 'idle',
+      phase: 'progress',
       error: null,
       connect: (code) => set({ code, lastSyncedAt: null, status: 'idle', error: null }),
       disconnect: () => set({ code: null, lastSyncedAt: null, status: 'idle', error: null }),
-      started: () => set({ status: 'syncing' }),
+      started: () => set({ status: 'syncing', phase: 'progress' }),
+      setPhase: (phase) => set({ phase }),
       succeeded: (at) => set({ status: 'idle', error: null, lastSyncedAt: at }),
       failed: (error) => set({ status: 'error', error }),
     }),

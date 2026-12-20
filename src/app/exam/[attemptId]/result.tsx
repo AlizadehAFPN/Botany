@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { queryKeys } from '@/db/queries';
@@ -11,7 +12,22 @@ import { loadAttempt } from '@/features/quiz/storage';
 import type { Attempt, Outcome } from '@/features/quiz/types';
 import { t } from '@/i18n/fa';
 import { faDate, faDigits, faPercent } from '@/lib/format';
-import { AppText, Button, EmptyState, HeroCard, Loading, Screen, SectionHeader, SunDial, Surface, useTheme, type ColorName } from '@/ui';
+import {
+  AppText,
+  Button,
+  EmptyState,
+  HeroCard,
+  Loading,
+  Screen,
+  SectionHeader,
+  SegmentedControl,
+  SunDial,
+  Surface,
+  useTheme,
+  type ColorName,
+} from '@/ui';
+
+type Filter = 'all' | 'mistakes';
 
 export default function ResultScreen() {
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
@@ -44,6 +60,10 @@ function Result({ attempt }: { attempt: Attempt }) {
   const outcomes: Outcome[] = attempt.items.map((_, i) => attempt.answers.get(i)?.outcome ?? 'skipped');
   const result = score(outcomes);
   const mistakes = outcomes.filter((o) => o !== 'correct').length;
+  // After an exam the mistakes are what is worth reading again: one tap leaves only them.
+  const [filter, setFilter] = useState<Filter>('all');
+  const canFilter = mistakes > 0 && mistakes < outcomes.length;
+  const shown = attempt.items.map((item, i) => ({ item, i })).filter(({ i }) => !canFilter || filter === 'all' || outcomes[i] !== 'correct');
   const parts: { outcome: Outcome; color: ColorName }[] = [
     { outcome: 'correct', color: 'success' },
     { outcome: 'partial', color: 'warning' },
@@ -132,7 +152,17 @@ function Result({ attempt }: { attempt: Attempt }) {
       </Surface>
 
       <SectionHeader title={t.result.review} />
-      {attempt.items.map((item, i) => (
+      {canFilter ? (
+        <SegmentedControl
+          options={[
+            { value: 'all', label: t.result.filterAll(outcomes.length) },
+            { value: 'mistakes', label: t.result.filterMistakes(mistakes) },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      ) : null}
+      {shown.map(({ item, i }) => (
         <Surface key={i} style={styles.item}>
           <View style={styles.itemHeader}>
             <AppText variant="label" weight="bold" color="textMuted" style={styles.flex}>

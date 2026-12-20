@@ -1,8 +1,9 @@
 /**
  * Database schema, as an ordered list of migrations.
  *
- * The database only stores the user's *progress* (reviews, reading, exams).
- * Content is bundled separately (src/catalog), so content edits never need a migration.
+ * The database stores the user's *progress* (reviews, reading, exams), which courses they
+ * study, and course versions downloaded by sync. Content itself is never a schema: a course
+ * version is stored whole, as the server published it (see src/features/content).
  *
  * To change the schema: append a new migration with the next version number.
  * Never edit or reorder a migration that has already shipped — users' databases
@@ -143,7 +144,63 @@ export const migrations: Migration[] = [
         );
       `),
   },
+  {
+    version: 4,
+    name: 'courses from the server, exams synced',
+    up: async (db) => {
+      await db.execAsync(`
+        -- The courses this phone studies. pending = 1: the server has not heard of the latest change yet.
+        CREATE TABLE enrollment (
+          course_id  TEXT PRIMARY KEY NOT NULL,
+          enrolled   INTEGER NOT NULL,           -- 1 studying · 0 left
+          changed_at INTEGER NOT NULL,
+          pending    INTEGER NOT NULL DEFAULT 0
+        );
+
+        -- Course versions downloaded by sync, whole (a CourseSnapshot). Bundled courses are not stored here.
+        CREATE TABLE course_content (
+          course_id    TEXT PRIMARY KEY NOT NULL,
+          version      INTEGER NOT NULL,
+          content_hash TEXT NOT NULL,
+          snapshot     TEXT NOT NULL,
+          installed_at INTEGER NOT NULL
+        );
+
+        -- The server's list of courses as of the last sync, for choosing courses.
+        CREATE TABLE course_listing (
+          course_id TEXT PRIMARY KEY NOT NULL,
+          position  INTEGER NOT NULL,
+          entry     TEXT NOT NULL                -- JSON: CatalogEntry with contentHash and archived
+        );
+
+        -- Finished exams are synced too: synced = 1 once the server has one.
+        ALTER TABLE exam_attempt ADD COLUMN synced INTEGER NOT NULL DEFAULT 0;
+        -- Exams deleted on this phone, so the other phones delete them too.
+        CREATE TABLE exam_deleted (
+          id     TEXT PRIMARY KEY NOT NULL,
+          synced INTEGER NOT NULL DEFAULT 0
+        );
+      `);
+      // The courses the app had before they came from the server stay in the library. On a phone
+      // with progress the server is told at the next sync; on a new phone the server's list decides.
+      const used = await db.getFirstAsync<{ used: number }>(
+        `SELECT EXISTS (SELECT 1 FROM card_state) OR EXISTS (SELECT 1 FROM review_log)
+           OR EXISTS (SELECT 1 FROM chapter_progress) OR EXISTS (SELECT 1 FROM exam_attempt) AS used`,
+      );
+      for (const courseId of COURSES_BEFORE_SERVER) {
+        await db.runAsync(
+          'INSERT INTO enrollment (course_id, enrolled, changed_at, pending) VALUES (?, 1, ?, ?)',
+          courseId,
+          Date.now(),
+          used?.used ? 1 : 0,
+        );
+      }
+    },
+  },
 ];
+
+/** The courses bundled with the app before courses came from the server (migration 4). */
+const COURSES_BEFORE_SERVER = ['plant-anatomy-physiology', 'chemistry'];
 
 /** ts-fsrs State.Review, written out so the schema does not depend on the library. */
 const FSRS_REVIEW_STATE = 2;
@@ -174,4 +231,4 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
 }
 
 /** Tables holding user progress, cleared by "reset progress". */
-export const PROGRESS_TABLES = ['card_state', 'review_log', 'chapter_progress', 'exam_answer', 'exam_attempt'] as const;
+export const PROGRESS_TABLES = ['card_state', 'review_log', 'chapter_progress', 'exam_answer', 'exam_attempt', 'exam_deleted'] as const;

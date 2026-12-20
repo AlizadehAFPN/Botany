@@ -1,0 +1,13 @@
+{
+  "name": "@botany/content-core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Content model, Markdown compiler and publishing format shared by the app, the content scripts, the server and the admin panel.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "marked": "^18.4.1",
+    "zod": "^4.6.7"
+  }
+}

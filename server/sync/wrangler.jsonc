@@ -1,4 +1,7 @@
 {
+  // Production: the server the installed apps use. Staging (`--env staging`) is a separate
+  // Worker, database and bucket for trying changes first. Ids and names here are public
+  // identifiers, not credentials; the admin token is a secret (`wrangler secret put ADMIN_TOKEN`).
   "name": "botany-sync",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
@@ -7,9 +10,26 @@
     {
       "binding": "DB",
       "database_name": "botany-sync",
-      // Filled in by `wrangler d1 create botany-sync`. An id is not a credential.
       "database_id": "c2dd2913-81cf-4624-bf3c-3ed984e3da33",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "r2_buckets": [{ "binding": "CONTENT", "bucket_name": "botany-content" }],
+  // Workers AI, for answering questions about a chapter (src/ask.ts). Billed in neurons; the free plan has 10,000 a day.
+  "ai": { "binding": "AI" },
+  "env": {
+    "staging": {
+      "name": "botany-sync-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "botany-sync-staging",
+          "database_id": "ac679618-8ae2-4708-a24c-35bd8836ed41",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "CONTENT", "bucket_name": "botany-content-staging" }],
+      "ai": { "binding": "AI" }
+    }
+  }
 }
