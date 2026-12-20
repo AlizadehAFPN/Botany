@@ -10,6 +10,9 @@ import { MIN_WEAKNESS } from '../weakness';
 /** The courses bundled with the app. */
 const catalog = seedCatalog();
 
+/** More questions than any pool holds, to ask for everything. */
+const ALL = 100_000;
+
 const chapterIds = catalog.allChapterIds();
 /** A chapter with enough cards and questions for a 5-question exam, whatever the content order. */
 const bigChapter = chapterIds.find((id) => {
@@ -39,7 +42,7 @@ describe('buildExamItems', () => {
 
   it('never repeats a source and never exceeds the pool', () => {
     const pool = examPool(catalog, config());
-    const items = buildExamItems(catalog, config({ count: 1000 }));
+    const items = buildExamItems(catalog, config({ count: ALL }));
     expect(items).toHaveLength(pool.questions.length + pool.cards.length);
     expect(new Set(items.map((i) => i.sourceId)).size).toBe(items.length);
   });
@@ -83,7 +86,7 @@ describe('buildExamItems', () => {
   });
 
   it('only produces choice questions whose correct indexes point at real options', () => {
-    for (const item of buildExamItems(catalog, config({ count: 1000 }))) {
+    for (const item of buildExamItems(catalog, config({ count: ALL }))) {
       if (item.kind !== 'choice') continue;
       expect(item.correct.length).toBeGreaterThan(0);
       for (const i of item.correct) expect(item.options[i]).toBeDefined();

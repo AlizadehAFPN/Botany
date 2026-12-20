@@ -15,6 +15,7 @@ jest.mock('../images', () => ({ imageResolver: () => () => undefined }));
 
 const PLANT = 'plant-anatomy-physiology';
 const CHEMISTRY = 'chemistry';
+const PHYSIOLOGY = 'physiology';
 
 /** The server's courses and one account's enrollments, as the Worker keeps them. */
 class FakeServer implements ContentApi {
@@ -287,6 +288,8 @@ describe('the course list', () => {
     expect(choices.map((c) => [c.course.id, c.enrolled, c.onPhone])).toEqual([
       [PLANT, true, true],
       [CHEMISTRY, true, true],
+      // Bundled, but only studied once the person adds it.
+      [PHYSIOLOGY, false, true],
     ]);
   });
 
