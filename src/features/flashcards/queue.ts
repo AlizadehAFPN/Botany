@@ -146,3 +146,20 @@ export function requeue(queue: readonly string[], fromIndex: number, cardId: str
   next.splice(at, 0, cardId);
   return next;
 }
+
+/**
+ * Looking back over the cards already answered in a session, without leaving it. `peek` is
+ * which answer is on screen (0 is the first of the session), or null for the present: the
+ * card waiting to be answered. One step back from the present is the last answer; a step
+ * forward from the last answer is the present again. Nothing answered: nothing to look back at.
+ */
+export function peekOlder(peek: number | null, answered: number): number | null {
+  if (answered <= 0) return null;
+  if (peek === null) return answered - 1;
+  return Math.max(0, Math.min(peek, answered) - 1);
+}
+
+export function peekNewer(peek: number | null, answered: number): number | null {
+  if (peek === null || peek + 1 >= answered) return null;
+  return Math.max(0, peek) + 1;
+}

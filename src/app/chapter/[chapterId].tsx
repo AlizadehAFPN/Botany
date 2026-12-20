@@ -44,7 +44,8 @@ import {
 export default function ChapterScreen() {
   const catalog = useCatalog();
   // `focus`: the place to open at, when the chapter is opened from an answer in search.
-  const { chapterId, focus } = useLocalSearchParams<{ chapterId: string; focus?: string }>();
+  // `peek`: opened from a flashcard to look something up; that is not reading on, so the chapter is not noted as opened.
+  const { chapterId, focus, peek } = useLocalSearchParams<{ chapterId: string; focus?: string; peek?: string }>();
   const target = useMemo(() => decodeTarget(focus), [focus]);
   const chapter = catalog.chapter(chapterId);
   const course = chapter ? catalog.course(chapter.courseId) : undefined;
@@ -70,8 +71,8 @@ export default function ChapterScreen() {
   const side = (layout.width - columnWidth(layout, 'reading')) / 2;
 
   useEffect(() => {
-    if (chapter) markOpened(chapter.id);
-  }, [chapter, markOpened]);
+    if (chapter && !peek) markOpened(chapter.id);
+  }, [chapter, markOpened, peek]);
   useAskFocus(chapter ? { kind: 'chapter', chapterId: chapter.id } : null);
 
   if (!chapter) {

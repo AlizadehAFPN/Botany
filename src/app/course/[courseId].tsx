@@ -1,40 +1,30 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useCatalog } from '@/catalog/store';
 import { encodeScope } from '@/catalog/scope';
 import type { Course } from '@/catalog/types';
 import { useNow } from '@/db/queries';
+import { HeaderAskButton } from '@/features/ask/components/AskButton';
 import { useAskFocus } from '@/features/ask/focus';
-import { GrowthBar } from '@/features/flashcards/components/GrowthBar';
-import { RecallStats } from '@/features/flashcards/components/RecallStats';
-import { useGrowth, useRecall } from '@/features/flashcards/hooks';
-import { ChapterTimeline } from '@/features/library/components/ChapterTimeline';
-import { CourseCover, CoverStats } from '@/features/library/components/CourseCover';
-import { PartList } from '@/features/library/components/PartList';
+import { useExamStarts } from '@/features/flashcards/hooks';
+import { useBookOpening } from '@/features/library/components/BookOpening';
+import { Bookshelf } from '@/features/library/components/Bookshelf';
+import { GrowthCard } from '@/features/library/components/GrowthCard';
 import { StudyActions } from '@/features/library/components/StudyActions';
 import { courseArt } from '@/features/library/courseArt';
-import { NextReadingCard } from '@/features/reader/components/NextReadingCard';
-import { useChapterProgress, useNextReading } from '@/features/reader/hooks';
-import { chaptersToRead } from '@/features/reader/next';
+import { shelfOf } from '@/features/library/shelf';
 import { t } from '@/i18n/fa';
-import { faDigits } from '@/lib/format';
+import { calendarDaysBetween } from '@/lib/format';
 import { RichContent } from '@/ui/rich/RichContent';
-import {
-  AppText,
-  Columns,
-  Divider,
-  EmptyState,
-  HeroChip,
-  ProgressBar,
-  scaled,
-  Screen,
-  SectionHeader,
-  Surface,
-  useLayout,
-  useTheme,
-} from '@/ui';
+import { AppText, Columns, EmptyState, Icon, PressableScale, scaled, Screen, SectionHeader, Surface, useLayout, useTheme } from '@/ui';
 
+/**
+ * A course is a shelf: the volumes it is studied from stand on it (the professor's notes, the
+ * books, the glossary; a course that is not split into books is one volume). A tap opens a
+ * volume into its own page, with its chapters and its own review, and coming back closes it
+ * (BookOpening). Under the shelf, what covers the whole course: every volume's cards together.
+ */
 export default function CourseScreen() {
   const catalog = useCatalog();
   const { courseId } = useLocalSearchParams<{ courseId: string }>();
@@ -42,9 +32,7 @@ export default function CourseScreen() {
   const now = useNow();
   const theme = useTheme();
   const layout = useLayout();
-  const progress = useChapterProgress();
-  // The chapter the page sends the reader to: the same one on the card and on the stem.
-  const nextId = useNextReading(courseId)?.chapterId;
+  const opening = useBookOpening();
   useAskFocus(course ? { kind: 'course', courseId: course.id } : null);
 
   if (!course) {
@@ -55,134 +43,120 @@ export default function CourseScreen() {
     );
   }
 
+  const volumes = shelfOf(catalog, course.id);
   const art = courseArt(course);
   const tint = theme.dark ? art.onDark : art.onLight;
-  const read = chaptersToRead(course.chapterIds).filter((id) => progress.data?.get(id)?.completedAt != null);
-
   const wide = layout.size === 'expanded';
-  // A course in several parts lists its parts, each opening its own page. With one part (or none)
-  // a list of one row would only be a tap in the way: its chapters stand here.
-  const contents =
-    course.parts.length > 1 ? (
-      <View style={styles.section}>
-        <SectionHeader title={t.library.partsHeader} subtitle={t.common.chapters(course.chapterIds.length)} />
-        <PartList courseId={course.id} parts={catalog.partsOf(course.id)} now={now} tint={tint} />
-      </View>
-    ) : (
-      <View style={styles.section}>
-        <SectionHeader title={t.library.chaptersHeader} subtitle={course.parts[0]?.title} />
-        <ChapterTimeline chapters={catalog.chaptersOf(course.id)} now={now} tint={tint} nextId={nextId} />
-      </View>
-    );
-  const details = (
-    <>
-      <Growth course={course} now={now} tint={tint} />
-      {course.description.length > 0 ? (
-        <>
-          <SectionHeader title={t.library.about} />
-          <Surface>
-            <RichContent blocks={course.description} compact />
-          </Surface>
-        </>
-      ) : null}
-    </>
-  );
+  // While a book is off the shelf its page covers the window: the bar's buttons would float on it.
+  const away = opening.awayId !== null;
 
-  // On a wide window the course (cover, actions, progress) stands beside its contents; on a
-  // narrow one the contents come right after the actions and the chapter to read next, before
-  // the progress and the description.
+  // With one volume, the volume is the course: its own page has these same actions.
+  const together =
+    volumes.length > 1 ? (
+      <View style={styles.section}>
+        <SectionHeader title={t.shelf.together} />
+        <StudyActions
+          chapterIds={course.chapterIds}
+          scope={encodeScope({ type: 'course', id: course.id })}
+          now={now}
+          examLabel={t.library.examCourse}
+        />
+      </View>
+    ) : null;
+  const about =
+    course.description.length > 0 ? (
+      <View style={styles.section}>
+        <SectionHeader title={t.library.about} />
+        <Surface>
+          <RichContent blocks={course.description} compact />
+        </Surface>
+      </View>
+    ) : null;
+
   return (
-    <Screen bottomInset width={wide ? 'wide' : 'reading'}>
-      <Stack.Screen options={{ title: '' }} />
-      <Columns
-        weights={[5, 6]}
-        lead={
-          <>
-            <Cover course={course} read={read.length} />
-            <StudyActions
-              chapterIds={course.chapterIds}
-              scope={encodeScope({ type: 'course', id: course.id })}
-              now={now}
-              examLabel={t.library.examCourse}
-            />
-            <NextReadingCard courseId={course.id} />
-            {wide ? details : null}
-          </>
-        }>
-        {contents}
-        {wide ? null : details}
-      </Columns>
-    </Screen>
+    <View style={styles.flex}>
+      <Screen bottomInset width={wide ? 'wide' : 'reading'}>
+        <Stack.Screen options={{ title: '', headerBackVisible: !away, headerLeft: () => (away ? null : <HeaderAskButton />) }} />
+        <Header course={course} volumes={volumes.length} now={now} />
+        <Bookshelf course={course} volumes={volumes} now={now} opening={opening} />
+        <Columns
+          lead={
+            <>
+              {together}
+              {wide ? about : null}
+            </>
+          }>
+          <GrowthCard chapterIds={course.chapterIds} now={now} tint={tint} />
+          {wide ? null : about}
+        </Columns>
+      </Screen>
+      {opening.overlay}
+    </View>
   );
 }
 
-function Cover({ course, read }: { course: Course; read: number }) {
+/** The course's name over its shelf, what stands on it, and how far off its exam is. */
+function Header({ course, volumes, now }: { course: Course; volumes: number; now: number }) {
   const catalog = useCatalog();
   const theme = useTheme();
   const layout = useLayout();
-  const total = chaptersToRead(course.chapterIds).length;
+  const examStart = useExamStarts().get(course.id);
+  const daysLeft = examStart !== undefined ? calendarDaysBetween(now, examStart) : null;
   const cards = catalog.cardsIn(course.chapterIds).length;
-  const stats = [
-    { label: t.library.stats.chapters, value: faDigits(course.chapterIds.length) },
-    { label: t.library.stats.cards, value: faDigits(cards) },
-    { label: t.library.stats.read, value: t.common.of(read, total) },
-  ];
+  const meta = [volumes > 1 ? t.shelf.sources(volumes) : null, t.common.chapters(course.chapterIds.length), cards > 0 ? t.common.cards(cards) : null]
+    .filter(Boolean)
+    .join(t.common.sep);
   return (
-    <CourseCover
-      course={course}
-      radius={theme.radius.xxl}
-      watermark={170}
-      style={[styles.cover, theme.dark ? null : styles.coverShadow]}>
-      <HeroChip label={t.courseKind[course.kind]} glyph={course.kind === 'book' ? 'book-open-page-variant' : 'school'} />
-      <View style={styles.titles}>
-        <AppText
-          variant="display"
-          weight="extrabold"
-          color="onHero"
-          bidi
-          accessibilityRole="header"
-          style={{ fontSize: scaled(layout, 29), lineHeight: scaled(layout, 46) }}>
-          {course.title}
+    <View style={styles.header}>
+      <AppText
+        variant="display"
+        weight="extrabold"
+        adaptive
+        bidi
+        accessibilityRole="header"
+        style={{ fontSize: scaled(layout, 29), lineHeight: scaled(layout, 46) }}>
+        {course.title}
+      </AppText>
+      {course.subtitle ? (
+        <AppText color="textMuted" adaptive bidi>
+          {course.subtitle}
         </AppText>
-        {course.subtitle ? (
-          <AppText color="onHeroMuted" bidi>
-            {course.subtitle}
-          </AppText>
-        ) : null}
-        {course.source ? (
-          <AppText variant="caption" color="onHeroMuted">
-            {`${t.library.source}: ${course.source}`}
-          </AppText>
+      ) : null}
+      <View style={styles.meta}>
+        <AppText variant="label" weight="medium" color="textMuted" adaptive>
+          {meta}
+        </AppText>
+        {daysLeft !== null && daysLeft >= 0 ? (
+          <PressableScale
+            onPress={() => router.push('/exam-dates')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t.today.examIn(daysLeft)}
+            style={[styles.exam, { backgroundColor: theme.colors.accentBright }]}>
+            <Icon name="hourglass-outline" size={13} tint={EXAM_INK} />
+            <AppText variant="caption" weight="bold" style={styles.examText}>
+              {t.today.examIn(daysLeft)}
+            </AppText>
+          </PressableScale>
         ) : null}
       </View>
-      <ProgressBar value={total ? read / total : 0} tint={theme.colors.onHero} track="rgba(255, 255, 255, 0.2)" height={5} />
-      <CoverStats stats={stats} />
-    </CourseCover>
+      {volumes > 1 ? (
+        <AppText variant="caption" color="textMuted" adaptive>
+          {t.shelf.hint}
+        </AppText>
+      ) : null}
+    </View>
   );
 }
 
-function Growth({ course, now, tint }: { course: Course; now: number; tint: string }) {
-  const growth = useGrowth(course.chapterIds);
-  const recall = useRecall(course.chapterIds, now);
-  if (!growth || growth.total === 0) return null;
-  return (
-    <Surface style={styles.growth}>
-      <AppText weight="bold">{t.growth.title}</AppText>
-      <GrowthBar counts={growth} tint={tint} />
-      {recall && recall.seenAverage !== null ? (
-        <>
-          <Divider />
-          <RecallStats estimate={recall} tint={tint} />
-        </>
-      ) : null}
-    </Surface>
-  );
-}
+/** Dark ink for text on the gold tag (as on a course card's due tag). */
+const EXAM_INK = '#2B2006';
 
 const styles = StyleSheet.create({
-  cover: { padding: 22, gap: 16 },
-  coverShadow: { boxShadow: '0 18px 36px rgba(20, 40, 28, 0.2), 0 2px 6px rgba(20, 40, 28, 0.1)' },
-  titles: { gap: 2, marginTop: 26 },
-  growth: { gap: 12 },
+  flex: { flex: 1 },
+  header: { gap: 4 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 2 },
+  exam: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999 },
+  examText: { color: EXAM_INK },
   section: { gap: 10 },
 });

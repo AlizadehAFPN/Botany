@@ -129,6 +129,8 @@ function Navigation() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           {/* A sheet on a phone. On a tablet a sheet is a smaller window with a forest of its own inside the forest, so there it is a page. */}
           <Stack.Screen name="exam/new" options={{ presentation: layout.roomy ? 'card' : 'modal', title: t.builder.title }} />
+          {/* A book opens on the shelf's own screen (BookOpening); its page then fades in over the open book, and out again. */}
+          <Stack.Screen name="course/[courseId]/book/[bookId]" options={{ animation: 'fade' }} />
           <Stack.Screen name="settings" options={{ title: t.settings.title }} />
           <Stack.Screen name="sync" options={{ title: t.sync.title }} />
           <Stack.Screen name="courses" options={{ title: t.courses.title }} />

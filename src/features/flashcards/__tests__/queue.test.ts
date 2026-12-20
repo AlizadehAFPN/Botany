@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { createRng } from '@/lib/random';
 
-import { buildQueue, comesBackInSession, countCards, isDue, newCardBudgets, newCardsForToday, nextDueTime, requeue } from '../queue';
+import { buildQueue, comesBackInSession, countCards, isDue, newCardBudgets, newCardsForToday, nextDueTime, peekNewer, peekOlder, requeue } from '../queue';
 import type { CardSchedule } from '../scheduler';
 
 const DAY = 86_400_000;
@@ -174,5 +174,26 @@ describe('a daily quota per course', () => {
     const budgets = newCardBudgets(['plant', 'chem'], ['p1', 'p2', 'c1'], quota, courseOf);
     expect(budgets.get('plant')).toBe(30);
     expect(budgets.get('chem')).toBe(99);
+  });
+});
+
+describe('looking back at answered cards', () => {
+  it('steps from the present to the last answer, then towards the first', () => {
+    expect(peekOlder(null, 3)).toBe(2);
+    expect(peekOlder(2, 3)).toBe(1);
+    expect(peekOlder(1, 3)).toBe(0);
+    expect(peekOlder(0, 3)).toBe(0);
+  });
+
+  it('has nothing to look back at before the first answer', () => {
+    expect(peekOlder(null, 0)).toBeNull();
+    expect(peekNewer(null, 0)).toBeNull();
+  });
+
+  it('steps forward again, and from the last answer back to the present', () => {
+    expect(peekNewer(0, 3)).toBe(1);
+    expect(peekNewer(1, 3)).toBe(2);
+    expect(peekNewer(2, 3)).toBeNull();
+    expect(peekNewer(null, 3)).toBeNull();
   });
 });

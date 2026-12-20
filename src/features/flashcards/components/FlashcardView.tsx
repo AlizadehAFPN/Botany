@@ -18,10 +18,12 @@ export interface FlashcardViewProps {
   onReveal: () => void;
   /** Opens the question in the editor; the pencil shows only when given (codes that may edit). */
   onEdit?: () => void;
+  /** Opens the card's chapter at the place it comes from; offered once the answer shows. */
+  onOpenLesson?: () => void;
 }
 
 /** One flashcard, on top of the deck: the question, and — once revealed — the answer underneath it. */
-export function FlashcardView({ card, revealed, isNew, isLearning, onReveal, onEdit }: FlashcardViewProps) {
+export function FlashcardView({ card, revealed, isNew, isLearning, onReveal, onEdit, onOpenLesson }: FlashcardViewProps) {
   const catalog = useCatalog();
   const theme = useTheme();
   const { roomy, height } = useLayout();
@@ -75,6 +77,21 @@ export function FlashcardView({ card, revealed, isNew, isLearning, onReveal, onE
             <View style={[styles.rule, { backgroundColor: border }]} />
             <SideLabel text={t.review.answer} color={accentBright} />
             <RichContent blocks={card.back} scale={scale} compact />
+            {onOpenLesson ? (
+              <PressableScale
+                onPress={onOpenLesson}
+                pressedScale={0.97}
+                hitSlop={6}
+                accessibilityRole="link"
+                accessibilityLabel={t.review.openLesson}
+                style={[styles.lesson, { backgroundColor: theme.colors.surfaceMuted, borderColor: border }]}>
+                <Icon name="book-outline" size={15} color="primary" />
+                <AppText variant="caption" weight="semibold" color="primary">
+                  {t.review.openLesson}
+                </AppText>
+                <Icon name="chevron-forward" size={14} color="primary" />
+              </PressableScale>
+            ) : null}
           </Animated.View>
         ) : (
           <Animated.View entering={FadeIn.delay(200)} style={styles.hint}>
@@ -125,5 +142,16 @@ const styles = StyleSheet.create({
     borderBottomStartRadius: 2,
   },
   rule: { height: StyleSheet.hairlineWidth, marginBottom: 6 },
+  lesson: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   hint: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 6, paddingTop: 12 },
 });

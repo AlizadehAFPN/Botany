@@ -48,3 +48,17 @@ export function useNextReading(courseId?: string): NextReading | null | undefine
     return nextReading(courseId ? (course ? [course] : []) : catalog.courses, progress.data);
   }, [catalog, progress.data, courseId]);
 }
+
+/** Chapters marked read since `since` (the start of today), among those this phone has. Undefined while loading. */
+export function useChaptersReadSince(since: number): number | undefined {
+  const catalog = useCatalog();
+  const progress = useChapterProgress();
+  return useMemo(() => {
+    if (!progress.data) return undefined;
+    let count = 0;
+    for (const mark of progress.data.values()) {
+      if (mark.completedAt != null && mark.completedAt >= since && catalog.chapter(mark.chapterId)) count++;
+    }
+    return count;
+  }, [catalog, progress.data, since]);
+}

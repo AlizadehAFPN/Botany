@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo } from 'react';
 
+import { decodeScope, scopeCards } from '@/catalog/scope';
 import { useCatalog } from '@/catalog/store';
 import { queryKeys } from '@/db/queries';
 import { useChapterProgress } from '@/features/reader/hooks';
@@ -126,6 +127,38 @@ export function useNewCardsToday(chapterIds: readonly string[], now: number): nu
       allowNew: rules.allowNew,
     }).length;
   }, [catalog, states.data, rules, key]);
+}
+
+export interface ScopeWaiting {
+  /** Reviewed before and due now. */
+  due: number;
+  /** Never-seen cards a review would bring in now. */
+  fresh: number;
+  /** Every card of the scope. */
+  total: number;
+}
+
+/**
+ * What waits today in a scope (catalog/scope.ts), given as its route param: the same numbers
+ * as useCardCounts and useNewCardsToday, counted over the scope's own cards. A book reviewed
+ * without its helper cards («فقط جزوه») leaves them out of the count too.
+ */
+export function useScopeWaiting(scope: string, now: number): ScopeWaiting | undefined {
+  const catalog = useCatalog();
+  const states = useCardStates();
+  const rules = useNewCardRules(now);
+  return useMemo(() => {
+    if (!states.data || !rules) return undefined;
+    const cardIds = scopeCards(catalog, decodeScope(catalog, scope)).map((c) => c.id);
+    const fresh = newCardsForToday({
+      cardIds,
+      states: states.data,
+      newLimit: rules.newLimit,
+      courseOf: (id) => catalog.card(id)?.courseId,
+      allowNew: rules.allowNew,
+    }).length;
+    return { due: countCards(cardIds, states.data, now).due, fresh, total: cardIds.length };
+  }, [catalog, states.data, rules, scope, now]);
 }
 
 /** How many never-seen cards of these chapters wait for their chapter to be marked read. */

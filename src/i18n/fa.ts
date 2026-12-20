@@ -2,7 +2,7 @@
  * Every user-facing string in the app. Keeping them here makes wording changes
  * (or a second language later) a one-file edit.
  */
-import type { CalloutVariant, CourseKind } from '@/catalog/types';
+import type { BookKind, CalloutVariant, CourseKind } from '@/catalog/types';
 import type { BackdropId } from '@/features/backdrop/photos';
 import type { EditErrorKind } from '@/features/editing/api';
 import { faDigits } from '@/lib/format';
@@ -66,6 +66,35 @@ export const t = {
 
   today: {
     title: 'امروز',
+    /** The day's sheet: «برگ» is both a leaf and a page. */
+    leaf: 'برگِ امروز',
+    step: (i: number, n: number) => `قدم ${faDigits(i)} از ${faDigits(n)}`,
+    examIn: (days: number) => (days > 1 ? `${faDigits(days)} روز تا امتحان` : days === 1 ? 'فردا امتحان است' : 'امروز امتحان است'),
+    examOf: (days: number, course: string) =>
+      days > 1 ? `${faDigits(days)} روز تا امتحان ${course}` : days === 1 ? `فردا امتحان ${course} است` : `امروز امتحان ${course} است`,
+    setExamDate: 'گذاشتن تاریخ امتحان',
+    reviewNow: (n: number) => `مرور ${faDigits(n)} کارت`,
+    about: (minutes: number) => `حدود ${faDigits(minutes)} دقیقه`,
+    openChapter: 'خواندن این فصل',
+    doneTitle: 'برگِ امروز سبز شد',
+    doneReviewed: (n: number) => `امروز ${faDigits(n)} کارت مرور کردی.`,
+    doneRead: (n: number) => (n === 1 ? 'یک فصل هم خواندی.' : `${faDigits(n)} فصل هم خواندی.`),
+    doneTomorrow: 'فردا برگ تازه‌ای منتظرت است.',
+    nothingToday: 'برای امروز کاری نمانده است.',
+    /** The rows of the day's list. */
+    plan: {
+      review: 'مرور کارت‌های امروز',
+      reviewLeft: (n: number) => `${faDigits(n)} کارت مانده`,
+      reviewDone: (n: number) => `${faDigits(n)} کارت مرور شد`,
+      reviewIdle: 'امروز مروری نداری',
+      reviewIdleHint: 'کارت‌های هر فصل بعد از خواندنش به مرور می‌آیند.',
+      read: 'خواندن یک فصل تازه',
+      readDone: (n: number) => (n === 1 ? 'یک فصل خواندی' : `${faDigits(n)} فصل خواندی`),
+      extra: 'اگر وقت داری',
+    },
+    shelves: 'قفسهٔ من',
+    learned: (percent: string) => `${percent} کارت‌ها آموخته`,
+    noExamDate: 'بدون تاریخ امتحان',
     reviewTitle: 'مرور امروز',
     /** Under the big number on the review card: everything that waits today, reviews and new cards together. */
     waitingLabel: 'کارت برای امروز',
@@ -144,6 +173,34 @@ export const t = {
     stats: { chapters: 'فصل', cards: 'کارت', read: 'خوانده‌شده' },
   },
 
+  /** A course's page: its volumes on a shelf. */
+  shelf: {
+    sources: (n: number) => `${faDigits(n)} جلد`,
+    hint: 'روی هر جلد بزن تا باز شود.',
+    read: (read: number, total: number) => `${faDigits(read)} از ${faDigits(total)} فصل`,
+    kind: { jozve: 'جزوه', book: 'کتاب', glossary: 'واژه‌نامه' } satisfies Record<BookKind, string>,
+    waiting: (n: number) => `${faDigits(n)} کارت برای امروز`,
+    openHint: 'باز کردن این جلد',
+    together: 'همهٔ جلدها با هم',
+  },
+
+  /** An opened volume: its own study and its contents. */
+  book: {
+    contents: 'فهرست',
+    mainSource: 'منبع اصلی امتحان',
+    /** The two ways to review the professor's notes. */
+    flavours: { full: 'جامع', core: 'فقط جزوه' },
+    flavourHint: {
+      full: 'نکته‌های جزوه، همراه با کارت‌های کمکی از کتاب‌ها.',
+      core: 'فقط نکته‌های خودِ جزوه، بدون کارت‌های کمکی.',
+    },
+    review: (n: number) => `مرور ${faDigits(n)} کارت`,
+    upToDate: 'کارت‌های امروزِ این جلد تمام شده است.',
+    afterReading: (n: number) => `${faDigits(n)} کارت دارد؛ کارت‌های هر فصل بعد از خواندنش به مرور می‌آیند.`,
+    exam: 'آزمون از این جلد',
+    allRead: 'همهٔ فصل‌های این جلد را خوانده‌ای.',
+  },
+
   /** How far a set of cards has grown. */
   growth: {
     title: 'وضعیت کارت‌ها',
@@ -208,6 +265,18 @@ export const t = {
     remaining: (n: number) => `${faDigits(n)} کارت مانده`,
     newBadge: 'جدید',
     learningBadge: 'در حال یادگیری',
+    /** Looking back at the cards already answered in this session. */
+    previous: 'کارت قبلی',
+    peekPlace: (i: number, n: number) => `کارت ${faDigits(i)} از ${faDigits(n)} کارتِ دیده‌شده`,
+    peekHint: 'فقط برای دیدن است؛ جوابی که دادی عوض نمی‌شود.',
+    yourAnswer: (label: string) => `جواب تو: ${label}`,
+    backToCurrent: 'برگشت به کارت فعلی',
+    backToResult: 'برگشت به نتیجه',
+    older: 'قبلی',
+    newer: 'بعدی',
+    seeSession: 'دیدن کارت‌های این جلسه',
+    /** From a card to the place in its chapter that it comes from. */
+    openLesson: 'دیدن در درس‌نامه',
   },
 
   /** Editing a flashcard's question from the app (sync codes the panel lets edit). */

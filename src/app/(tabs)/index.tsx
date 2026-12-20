@@ -3,25 +3,26 @@ import { router } from 'expo-router';
 import { useCatalog } from '@/catalog/store';
 import { useNow } from '@/db/queries';
 import { useAttempts } from '@/features/quiz/hooks';
-import { NextReadingCard } from '@/features/reader/components/NextReadingCard';
 import { TabActions } from '@/features/shell/TabActions';
-import { CourseRows } from '@/features/today/components/CourseRows';
-import { ReviewHero } from '@/features/today/components/ReviewHero';
-import { WeekStrip } from '@/features/today/components/WeekStrip';
+import { DayLeaf } from '@/features/today/components/DayLeaf';
+import { MyShelves } from '@/features/today/components/MyShelves';
+import { useDay } from '@/features/today/hooks';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
 import { faDate, faWeekday } from '@/lib/format';
 import { AppText, Columns, EmptyState, IconTile, ListRow, Screen, SectionHeader, Surface, useLayout } from '@/ui';
 
 /**
- * Today answers one question: what do I do now? The day's review first, then the chapter to
- * read next, an exam left open, and what waits in each course. Looking back (statistics, the
- * study field) is the progress tab's job; this screen only keeps the week in one line.
+ * Today answers one question: what do I do now? The day's sheet («برگِ امروز», DayLeaf) holds
+ * the whole answer: the step to take with its one button, the day's short list, the exam's
+ * countdown and the week. Under it (beside it on a wide window) an exam left open, and the
+ * courses as shelves. Looking back is the progress tab's job.
  */
 export default function TodayScreen() {
   const catalog = useCatalog();
   const now = useNow();
   const layout = useLayout();
+  const day = useDay(now);
   const overline = `${faWeekday(now)}${t.common.sep}${faDate(now)}`;
   const wide = layout.size === 'expanded';
 
@@ -41,19 +42,14 @@ export default function TodayScreen() {
 
   return (
     <Screen tab width={wide ? 'wide' : 'reading'} title={t.today.title} overline={overline} accessory={<TabActions />}>
-      {/* On a wide window the day's work sits beside the courses and the week. */}
       <Columns
         lead={
           <>
-            <ReviewHero now={now} />
-            <NextReadingCard />
+            <DayLeaf day={day} now={now} />
             {features.exams ? <UnfinishedExam /> : null}
           </>
         }>
-        {/* Beside the review card, the second column opens with a card too, not with a heading. */}
-        {wide ? <WeekStrip now={now} /> : null}
-        <CourseRows now={now} />
-        {wide ? null : <WeekStrip now={now} />}
+        <MyShelves now={now} />
       </Columns>
     </Screen>
   );

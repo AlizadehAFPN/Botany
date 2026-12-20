@@ -61,7 +61,7 @@ Four tabs answer four questions, and everything else is a page pushed on top of 
 
 | Tab | Question | Holds |
 | --- | --- | --- |
-| امروز (`(tabs)/index.tsx`) | What do I do now? | One review button for everything waiting, the next chapter to read, an unfinished exam, a play button per course, this week's days |
+| امروز (`(tabs)/index.tsx`) | What do I do now? | The day's sheet («برگِ امروز»): the step to take now with its one button, the day's short list, the exam countdown, this week's days; an unfinished exam; the courses as shelves |
 | کتابخانه (`(tabs)/library.tsx`) | Where is the material? | Search, the courses, adding or removing a course |
 | آزمون (`(tabs)/exams.tsx`) | How do I test myself? | A new exam, past attempts |
 | پیشرفت (`(tabs)/progress.tsx`) | How am I doing? | Streak and today's numbers, the study field, card growth and recall, progress per course, exam average |
@@ -70,18 +70,44 @@ Four tabs answer four questions, and everything else is a page pushed on top of 
   two round buttons beside every tab's title: sync (`SyncButton`: one tap syncs when
   connected, otherwise it opens `/sync`) and settings (`/settings`). The stack pages are
   `settings`, `sync`, `courses` and `search`; their titles are set in `src/app/_layout.tsx`.
-- **One way down the material:** library → course → (part, when a course has more than one)
-  → chapter. A course with a single part shows its chapters straight away.
-- **The same three actions at every level.** `StudyActions`
-  (`src/features/library/components`) offers review, free practice and an exam for a
-  course or a part; a chapter keeps its own two in its footer (its cards, a short quiz).
-  What an action covers is a `Scope` (`src/catalog/scope.ts`):
-  `all`, `course:<id>`, `part:<courseId>:<index>` or `chapter:<id>`, carried in the route
+- **One way down the material:** library → course (a shelf) → volume (a book opened) →
+  chapter. A course's page (`course/[courseId].tsx`) is a bookshelf: its volumes stand on it
+  (`Bookshelf`), the professor's notes as a spiral notebook, each book as a hardcover, the
+  glossary as a booklet (`BookCover`, colors from `bookArt.ts`). What stands there is decided
+  in `src/features/library/shelf.ts` (pure): the course's `books`, or, for a course that is
+  not split into books, one volume made of the whole course (`WHOLE_COURSE`). A volume's page
+  (`course/[courseId]/book/[bookId].tsx`) holds what is its own: its review (`BookStudy`),
+  the chapter to read next in it, and its contents part by part.
+- **A book opens and closes where it stands.** `useBookOpening` (`BookOpening.tsx`) draws the
+  opening on the shelf's own screen: the tapped book lifts off the board, its cover turns on
+  the bound edge (the right one, as Persian books open) and its first page grows into the
+  window; only then is the volume's page pushed, with a fade. The open book stays under that
+  page, so coming back (the back button, a swipe, or the end of a review started inside)
+  plays the same thing backwards onto the same book. With reduce-motion on, the page is
+  simply pushed.
+- **The same three actions at every level.** Review, free practice and an exam are offered
+  for a whole course (`StudyActions`, under the shelf when it has more than one volume) and
+  for a volume (`BookStudy`); a chapter keeps its own two in its footer (its cards, a short
+  quiz). What an action covers is a `Scope` (`src/catalog/scope.ts`): `all`, `course:<id>`,
+  a book (with `core` for the notes without their helper cards: «فقط جزوه» beside «جامع»),
+  `part:<courseId>:<index>` or `chapter:<id>`, carried in the route
   (`/review?scope=…&mode=due|all`, `/exam/new?scope=…`).
+- **The day is planned in one place.** `src/features/today/plan.ts` (pure) turns what waits
+  (cards due and new, a chapter to read, what was already done today) into the day's steps:
+  reviews first, then one chapter; `useDay` feeds it and `DayLeaf` draws it. Reading across
+  the library prefers the course whose exam comes first, and in a course its first volume
+  (the notes).
+- **A review can look back, and into the lesson.** `ReviewSession` keeps the answers of the
+  session; «کارت قبلی» steps back through them (`peekOlder` / `peekNewer` in `queue.ts`),
+  read-only, and returns to the waiting card without changing any rating or its timing. Once
+  an answer shows, «دیدن در درس‌نامه» opens the card's chapter at the passage it comes from:
+  `cardPlace` (`src/features/search/cardPlace.ts`, pure) picks the passage sharing the
+  card's rarest words, and the chapter route takes it as `focus` with `peek`, which keeps
+  that visit from counting as reading on.
 - **"What do I read next" has one answer.** `nextReading` (`src/features/reader/next.ts`,
   pure) returns the chapter opened last and not finished, else the first unread one after
-  it, else the first chapter. Today asks it for all courses and a course page for itself
-  (`useNextReading`, shown by `NextReadingCard`), so the two never disagree.
+  it, else the first chapter. Today asks it for all courses (`useDay`) and a volume for its
+  own chapters (`volumeReading`), by the same rule.
 - **Free practice asks less.** It never touches the schedule, so `RatingBar` shows two
   answers there (knew it / did not) instead of the four that set the next review.
 - **Search answers questions from the notes, offline** (`src/features/search/`, pure). A question in
@@ -281,7 +307,7 @@ leaning towards plant and farm subjects.
 - **Growth, not grades.** A card is a seed (new), a sprout (being learned) or grown
   (`src/features/flashcards/growth.ts`); the Progress tab shows past study days as a field of
   plots (`src/features/stats/field.ts`, `StudyFieldCard`) and Today shows the current week of
-  it (`WeekStrip`). Both are read from existing progress tables.
+  it, a leaf a day (`WeekLeaves`). Both are read from existing progress tables.
 - **Persian digits are never letter-spaced or tabular**, except in the exam timer.
 
 ## Extension points
