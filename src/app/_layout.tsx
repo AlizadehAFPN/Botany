@@ -132,6 +132,7 @@ function Navigation() {
           <Stack.Screen name="settings" options={{ title: t.settings.title }} />
           <Stack.Screen name="sync" options={{ title: t.sync.title }} />
           <Stack.Screen name="courses" options={{ title: t.courses.title }} />
+          <Stack.Screen name="exam-dates" options={{ title: t.examDates.title }} />
           <Stack.Screen name="search" options={{ title: t.search.title }} />
           {/* A sheet over the page it is about, which shows behind it. */}
           <Stack.Screen name="ask" options={{ title: t.ask.title, presentation: 'modal' }} />

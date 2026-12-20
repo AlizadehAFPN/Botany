@@ -33,7 +33,7 @@ export interface RatingBarProps {
   onRate: (rating: Rating) => void;
 }
 
-/** The self-assessment buttons shown after the answer is revealed: four in a review, two in free practice. */
+/** The self-assessment buttons shown after the answer is revealed: three in a review, two in free practice. */
 export function RatingBar({ preview, now = 0, practice = false, hint, onRate }: RatingBarProps) {
   const theme = useTheme();
   const options = practice ? PRACTICE_RATINGS : RATINGS.map((rating) => ({ rating, label: t.review.ratings[rating] }));

@@ -15,7 +15,11 @@ import { calendarDaysBetween, localDayAt } from '@/lib/format';
 
 /** 1 again · 2 hard · 3 good · 4 easy */
 export type Rating = 1 | 2 | 3 | 4;
-export const RATINGS: readonly Rating[] = [1, 2, 3, 4];
+/**
+ * The ratings offered after a review. "Easy" is left out: with an exam weeks away it sends a
+ * card too far ahead, and it was rarely used. Reviews stored with it stay valid.
+ */
+export const RATINGS: readonly Rating[] = [1, 2, 3];
 
 /** What is stored per reviewed card. `data` is private to the scheduler that wrote it. */
 export interface CardSchedule {

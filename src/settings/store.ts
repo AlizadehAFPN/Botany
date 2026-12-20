@@ -15,6 +15,9 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type ExamFeedback = 'immediate' | 'end';
 export type BackdropMode = 'rotate' | 'fixed';
 
+const PLANT_COURSE_ID = 'plant-anatomy-physiology';
+const PLANT_EXAM_DATE = '2027-01-18';
+
 export interface Settings {
   theme: ThemePreference;
   /** The forest behind the app: a new photograph each day, or always the one in `backdropPhoto`. */
@@ -23,8 +26,13 @@ export interface Settings {
   backdropPhoto: string;
   /** Multiplier for reading text size. */
   textScale: number;
-  /** Never-seen flashcards introduced per day. */
+  /**
+   * Never-seen flashcards introduced per day, per course. For a course with an exam date this
+   * is the most: the app spreads the read chapters' cards over the days left (see deadline.ts).
+   */
   newCardsPerDay: number;
+  /** Exam dates by course id, as local calendar days 'YYYY-MM-DD'. Reviews are kept before them. */
+  examDates: Record<string, string>;
   /** The chance of recalling a card that its next review is timed for (0..1). */
   desiredRetention: number;
   haptics: boolean;
@@ -41,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textScale: 1,
   // The app is for constant review, so new cards are let in generously.
   newCardsPerDay: 100,
+  examDates: {},
   desiredRetention: DEFAULT_RETENTION,
   haptics: true,
   examQuestionCount: 10,
@@ -70,13 +79,15 @@ export const useSettings = create<SettingsStore>()(
     }),
     {
       name: 'settings',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => syncStorage),
       partialize: ({ update: _update, reset: _reset, ...settings }) => settings,
       migrate: (persisted, version) => {
         const saved = (persisted ?? {}) as Partial<Settings>;
         // v2: the default new cards per day went from 20 to 100. Raise a saved value still at the old default.
         if (version < 2 && saved.newCardsPerDay === 20) saved.newCardsPerDay = DEFAULT_SETTINGS.newCardsPerDay;
+        // v3: exam dates. The plant course's exam (28 Dey 1405) was known when they arrived.
+        if (version < 3 && !saved.examDates) saved.examDates = { [PLANT_COURSE_ID]: PLANT_EXAM_DATE };
         return saved as SettingsStore;
       },
       // Fill in settings added after the user's data was saved.

@@ -21,6 +21,7 @@ import { useSyncStore } from '@/features/sync/store';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
 import { faDigits, faPercent } from '@/lib/format';
+import { JALALI_MONTHS, jalaliOfDayKey } from '@/lib/jalali';
 import { haptics } from '@/lib/haptics';
 import { useSettings, type ExamFeedback, type ThemePreference } from '@/settings/store';
 import {
@@ -153,6 +154,8 @@ export default function SettingsScreen() {
             }
           />
           <Divider />
+          <ExamDatesRow />
+          <Divider />
           <Field icon="pulse" tone="info" label={t.settings.retention} description={t.settings.retentionHint}>
             <SegmentedControl
               options={RETENTION_SEGMENTS}
@@ -228,6 +231,26 @@ function Account() {
         </View>
       </Surface>
     </>
+  );
+}
+
+/** The exam dates of the courses, each a short Persian date; opens their page. */
+function ExamDatesRow() {
+  const catalog = useCatalog();
+  const examDates = useSettings((s) => s.examDates);
+  const dates = catalog.courses.flatMap((course) => {
+    const date = examDates[course.id];
+    if (!date) return [];
+    const j = jalaliOfDayKey(date);
+    return [`${course.title}: ${faDigits(j.jd)} ${JALALI_MONTHS[j.jm - 1]}`];
+  });
+  return (
+    <ListRow
+      title={t.examDates.title}
+      subtitle={t.examDates.settingsSummary(dates)}
+      leading={<IconTile icon="calendar" tone="accent" size={36} />}
+      onPress={() => router.push('/exam-dates')}
+    />
   );
 }
 

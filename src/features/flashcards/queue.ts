@@ -70,11 +70,16 @@ export interface NewCardsInput {
   newLimit: NewLimit;
   /** The course of a card, for a per-course `newLimit`. */
   courseOf?: (cardId: string) => string | undefined;
+  /**
+   * Whether a never-seen card may be introduced at all: its chapter has been marked read.
+   * Cards already reviewed are not affected. Omitted: every card may.
+   */
+  allowNew?: (cardId: string) => boolean;
 }
 
 /** The never-seen cards a session may introduce now, in content order, within the limit(s). */
-export function newCardsForToday({ cardIds, states, newLimit, courseOf }: NewCardsInput): string[] {
-  const unseen = cardIds.filter((id) => !states.has(id));
+export function newCardsForToday({ cardIds, states, newLimit, courseOf, allowNew }: NewCardsInput): string[] {
+  const unseen = cardIds.filter((id) => !states.has(id) && (allowNew?.(id) ?? true));
   if (typeof newLimit === 'number') return unseen.slice(0, Math.max(0, newLimit));
   const left = new Map(newLimit);
   return unseen.filter((id) => {
@@ -87,14 +92,16 @@ export function newCardsForToday({ cardIds, states, newLimit, courseOf }: NewCar
 }
 
 /**
- * Each course's allowance of new cards left for today: `perDay` minus the cards of that
+ * Each course's allowance of new cards left for today: its daily quota minus the cards of that
  * course introduced since the day started (`introducedToday`, one id per first review).
- * Cards this build does not know (synced from a newer one) count against no course here.
+ * `perDay` is one quota for every course, or a function giving each course its own from how
+ * many it introduced today. Cards this build does not know (synced from a newer one) count
+ * against no course here.
  */
 export function newCardBudgets(
   courseIds: readonly string[],
   introducedToday: readonly string[],
-  perDay: number,
+  perDay: number | ((courseId: string, usedToday: number) => number),
   courseOf: (cardId: string) => string | undefined,
 ): Map<string, number> {
   const used = new Map<string, number>();
@@ -102,7 +109,13 @@ export function newCardBudgets(
     const course = courseOf(id);
     if (course !== undefined) used.set(course, (used.get(course) ?? 0) + 1);
   }
-  return new Map(courseIds.map((id) => [id, Math.max(0, perDay - (used.get(id) ?? 0))]));
+  return new Map(
+    courseIds.map((id) => {
+      const usedToday = used.get(id) ?? 0;
+      const quota = typeof perDay === 'number' ? perDay : perDay(id, usedToday);
+      return [id, Math.max(0, quota - usedToday)];
+    }),
+  );
 }
 
 export interface QueueInput extends NewCardsInput {
@@ -115,12 +128,12 @@ export interface QueueInput extends NewCardsInput {
  * `due`: cards due now (earliest first), then new cards in content order, up to `newLimit`.
  * `all`: every card in scope, shuffled — free practice whenever the user asks for it.
  */
-export function buildQueue({ cardIds, states, now, mode, newLimit, courseOf, rng }: QueueInput): string[] {
+export function buildQueue({ cardIds, states, now, mode, newLimit, courseOf, allowNew, rng }: QueueInput): string[] {
   if (mode === 'all') return shuffle(cardIds, rng);
   const due = cardIds
     .filter((id) => isDue(states.get(id), now))
     .sort((a, b) => states.get(a)!.due - states.get(b)!.due);
-  return [...due, ...newCardsForToday({ cardIds, states, newLimit, courseOf })];
+  return [...due, ...newCardsForToday({ cardIds, states, newLimit, courseOf, allowNew })];
 }
 
 /**

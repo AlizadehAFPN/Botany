@@ -149,3 +149,30 @@ describe('nextDueTime', () => {
     expect(nextDueTime(['e', 'f'], states)).toBeNull();
   });
 });
+
+describe('new cards wait for their chapter to be read', () => {
+  const read = new Set(['f']);
+  const allowNew = (id: string) => read.has(id);
+
+  it('introduces only cards whose chapter is marked read', () => {
+    expect(newCardsForToday({ cardIds: ids, states, newLimit: 10, allowNew })).toEqual(['f']);
+  });
+
+  it('keeps due cards of unread chapters in the review', () => {
+    expect(buildQueue({ cardIds: ids, states, now, mode: 'due', newLimit: 10, allowNew })).toEqual(['d', 'b', 'f']);
+  });
+
+  it('leaves free practice alone', () => {
+    expect(buildQueue({ cardIds: ids, states, now, mode: 'all', newLimit: 0, allowNew, rng: createRng(1) })).toHaveLength(ids.length);
+  });
+});
+
+describe('a daily quota per course', () => {
+  it('can differ by course and see how many came today', () => {
+    const courseOf = (id: string) => (id.startsWith('p') ? 'plant' : 'chem');
+    const quota = (course: string, used: number) => (course === 'plant' ? 30 + used : 100);
+    const budgets = newCardBudgets(['plant', 'chem'], ['p1', 'p2', 'c1'], quota, courseOf);
+    expect(budgets.get('plant')).toBe(30);
+    expect(budgets.get('chem')).toBe(99);
+  });
+});

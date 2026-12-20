@@ -8,7 +8,7 @@ import { chapterLabel } from '@/catalog/labels';
 import { encodeScope } from '@/catalog/scope';
 import { useNow } from '@/db/queries';
 import { openAsk, useAskFocus } from '@/features/ask/focus';
-import { useCardCounts, useNewCardsToday, useRecall } from '@/features/flashcards/hooks';
+import { useCardCounts, useCardsAwaitingRead, useNewCardsToday, useRecall } from '@/features/flashcards/hooks';
 import { courseArt } from '@/features/library/courseArt';
 import { defaultExamConfig, useCreateExam } from '@/features/quiz/hooks';
 import { useChapterProgress, useMarkChapterOpened, useSetChapterCompleted } from '@/features/reader/hooks';
@@ -57,6 +57,7 @@ export default function ChapterScreen() {
   const now = useNow();
   const counts = useCardCounts(chapter ? [chapter.id] : [], now);
   const fresh = useNewCardsToday(chapter ? [chapter.id] : [], now) ?? 0;
+  const awaiting = useCardsAwaitingRead(chapter ? [chapter.id] : []) ?? 0;
   const recall = useRecall(chapter ? [chapter.id] : [], now);
   const progress = useChapterProgress();
   const { mutate: markOpened } = useMarkChapterOpened();
@@ -227,6 +228,11 @@ export default function ChapterScreen() {
             onPress={toggleDone}
             fullWidth
           />
+          {!done && awaiting > 0 ? (
+            <AppText variant="caption" color="textMuted" align="center" adaptive>
+              {t.chapter.cardsAwaitRead(awaiting)}
+            </AppText>
+          ) : null}
           {next ? (
             <Surface
               padding={14}

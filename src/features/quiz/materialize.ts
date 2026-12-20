@@ -4,6 +4,7 @@
  */
 import type { Catalog } from '@/catalog/catalog';
 import type { Flashcard, Question, RichText } from '@/catalog/types';
+import { features } from '@/lib/features';
 import { createRng, sample, shuffle, weightedSample, type Rng } from '@/lib/random';
 
 import type { ChoiceItem, ExamConfig, QuizItem } from './types';
@@ -39,10 +40,10 @@ function normalized(text: string): string {
  * cards (same chapter first, then the rest of the pool). Otherwise the card becomes
  * an open question that you grade yourself.
  */
-export function fromCard(card: Flashcard, pool: readonly Flashcard[], rng: Rng): QuizItem {
+export function fromCard(card: Flashcard, pool: readonly Flashcard[], rng: Rng, writtenOnly = false): QuizItem {
   const base = { sourceId: card.id, origin: 'card' as const, chapterId: card.chapterId, prompt: card.front, explanation: [] };
   const asOpen: QuizItem = { ...base, kind: 'open', answer: card.back };
-  if (!canBecomeChoice(card)) return asOpen;
+  if (writtenOnly || !canBecomeChoice(card)) return asOpen;
 
   const wanted = OPTIONS_PER_GENERATED_QUESTION - 1;
   const answerText = normalized(card.backText);
@@ -93,9 +94,18 @@ export interface ExamPool {
   cards: Flashcard[];
 }
 
-export function examPool(catalog: Catalog, config: Pick<ExamConfig, 'chapterIds' | 'sources'>): ExamPool {
+/**
+ * The questions and cards an exam may draw from. `writtenOnly` (the default while
+ * features.choiceQuestions is off) keeps only the bank's written questions.
+ */
+export function examPool(
+  catalog: Catalog,
+  config: Pick<ExamConfig, 'chapterIds' | 'sources'>,
+  writtenOnly = !features.choiceQuestions,
+): ExamPool {
+  const questions = config.sources.bank ? catalog.questionsIn(config.chapterIds) : [];
   return {
-    questions: config.sources.bank ? catalog.questionsIn(config.chapterIds) : [],
+    questions: writtenOnly ? questions.filter((q) => q.type === 'open') : questions,
     cards: config.sources.cards ? catalog.cardsIn(config.chapterIds) : [],
   };
 }
@@ -107,9 +117,14 @@ export type WeaknessOf = (sourceId: string, origin: 'bank' | 'card') => number;
  * The questions of a new exam. A `weak` focus needs `weaknessOf` and picks each question
  * with a chance in proportion to its weakness; otherwise every question has the same chance.
  */
-export function buildExamItems(catalog: Catalog, config: ExamConfig, weaknessOf?: WeaknessOf): QuizItem[] {
+export function buildExamItems(
+  catalog: Catalog,
+  config: ExamConfig,
+  weaknessOf?: WeaknessOf,
+  writtenOnly = !features.choiceQuestions,
+): QuizItem[] {
   const rng = createRng(config.seed);
-  const pool = examPool(catalog, config);
+  const pool = examPool(catalog, config, writtenOnly);
   // Distractors may come from anywhere in the courses involved, not only the chosen chapters.
   const courseIds = new Set(config.chapterIds.map((id) => catalog.chapter(id)?.courseId));
   const distractorPool = catalog.courses
@@ -118,7 +133,7 @@ export function buildExamItems(catalog: Catalog, config: ExamConfig, weaknessOf?
 
   const makers: { id: string; origin: 'bank' | 'card'; make: () => QuizItem }[] = [
     ...pool.questions.map((q) => ({ id: q.id, origin: 'bank' as const, make: () => fromQuestion(q, rng) })),
-    ...pool.cards.map((c) => ({ id: c.id, origin: 'card' as const, make: () => fromCard(c, distractorPool, rng) })),
+    ...pool.cards.map((c) => ({ id: c.id, origin: 'card' as const, make: () => fromCard(c, distractorPool, rng, writtenOnly) })),
   ];
   const picked =
     config.focus === 'weak' && weaknessOf

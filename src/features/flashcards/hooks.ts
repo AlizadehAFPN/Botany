@@ -1,21 +1,59 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useCatalog } from '@/catalog/store';
 import { queryKeys } from '@/db/queries';
-import { startOfDay } from '@/lib/format';
+import { useChapterProgress } from '@/features/reader/hooks';
+import { startOfDay, timestamp } from '@/lib/format';
 import { useSettings } from '@/settings/store';
 
+import { examStartOf, newCardsQuota, statesBeforeExams } from './deadline';
 import { growthCounts, type GrowthCounts } from './growth';
 import { countCards, newCardBudgets, newCardsForToday, type CardCounts } from './queue';
 import { recallEstimate, type RecallEstimate } from './recall';
-import { createFsrsScheduler, type Scheduler } from './scheduler';
+import { createFsrsScheduler, type CardSchedule, type Scheduler } from './scheduler';
 import { loadCardStates, newCardIdsSince, reviewStatsSince } from './storage';
 
+/** Each course's exam start (local midnight), from the dates in settings. */
+export function useExamStarts(): ReadonlyMap<string, number> {
+  const examDates = useSettings((s) => s.examDates);
+  return useMemo(() => {
+    const starts = new Map<string, number>();
+    for (const [courseId, date] of Object.entries(examDates ?? {})) {
+      const start = examStartOf(date);
+      if (start !== null) starts.set(courseId, start);
+    }
+    return starts;
+  }, [examDates]);
+}
+
+/** The exam start of a card's course, or null when its course has no exam date. */
+export function useExamStartOfCard(): (cardId: string) => number | null {
+  const catalog = useCatalog();
+  const starts = useExamStarts();
+  return useCallback(
+    (cardId: string) => {
+      const courseId = catalog.card(cardId)?.courseId;
+      return (courseId !== undefined ? starts.get(courseId) : undefined) ?? null;
+    },
+    [catalog, starts],
+  );
+}
+
+/**
+ * Every reviewed card's schedule, as studying should see it: a due date that would fall after
+ * the final review days of the card's exam is moved onto one of them (deadline.ts). What is
+ * stored stays as FSRS wrote it.
+ */
 export function useCardStates() {
   const db = useSQLiteContext();
-  return useQuery({ queryKey: queryKeys.cardStates, queryFn: () => loadCardStates(db) });
+  const examStartOfCard = useExamStartOfCard();
+  const select = useCallback(
+    (states: Map<string, CardSchedule>) => statesBeforeExams(states, examStartOfCard, timestamp()),
+    [examStartOfCard],
+  );
+  return useQuery({ queryKey: queryKeys.cardStates, queryFn: () => loadCardStates(db), select });
 }
 
 export function useTodayReviewStats(now: number) {
@@ -24,41 +62,85 @@ export function useTodayReviewStats(now: number) {
   return useQuery({ queryKey: queryKeys.reviewStats(since), queryFn: () => reviewStatsSince(db, since) });
 }
 
+export interface NewCardRules {
+  /** New cards each course may still introduce today. */
+  newLimit: ReadonlyMap<string, number>;
+  /** A never-seen card may be introduced only once its chapter is marked read. */
+  allowNew: (cardId: string) => boolean;
+}
+
 /**
- * How many new cards may still be introduced today, per course: the daily setting applies to
- * each course on its own, so studying a new course never takes cards from another.
+ * Which new cards may come today. Only cards of chapters marked read; and per course, the
+ * daily setting, or for a course with an exam date its share of the read chapters' cards
+ * over the days left (deadline.ts). Each course counts on its own, so studying one never
+ * takes new cards from another.
  */
-export function useNewCardsLeft(now: number): ReadonlyMap<string, number> | undefined {
+export function useNewCardRules(now: number): NewCardRules | undefined {
   const catalog = useCatalog();
   const db = useSQLiteContext();
   const perDay = useSettings((s) => s.newCardsPerDay);
+  const examStarts = useExamStarts();
+  const states = useCardStates();
+  const progress = useChapterProgress();
   const since = startOfDay(now);
   const introduced = useQuery({ queryKey: queryKeys.newCardsSince(since), queryFn: () => newCardIdsSince(db, since) });
-  return useMemo(
-    () =>
-      introduced.data
-        ? newCardBudgets(
-            catalog.courses.map((c) => c.id),
-            introduced.data,
-            perDay,
-            (id) => catalog.card(id)?.courseId,
-          )
-        : undefined,
-    [catalog, introduced.data, perDay],
-  );
+  return useMemo(() => {
+    if (!introduced.data || !states.data || !progress.data) return undefined;
+    const seen = states.data;
+    const read = progress.data;
+    const allowNew = (cardId: string) => {
+      const chapterId = catalog.card(cardId)?.chapterId;
+      return chapterId !== undefined && read.get(chapterId)?.completedAt != null;
+    };
+    const quota = (courseId: string, usedToday: number) => {
+      const examStart = examStarts.get(courseId);
+      if (examStart === undefined) return perDay;
+      const chapterIds = catalog.course(courseId)?.chapterIds ?? [];
+      const unseen = catalog.cardsIn(chapterIds).filter((c) => !seen.has(c.id) && allowNew(c.id)).length;
+      return newCardsQuota(unseen + usedToday, examStart, now, perDay);
+    };
+    const newLimit = newCardBudgets(
+      catalog.courses.map((c) => c.id),
+      introduced.data,
+      quota,
+      (id) => catalog.card(id)?.courseId,
+    );
+    return { newLimit, allowNew };
+  }, [catalog, introduced.data, states.data, progress.data, examStarts, perDay, now]);
 }
 
 /** How many never-seen cards of these chapters a review would introduce now. */
 export function useNewCardsToday(chapterIds: readonly string[], now: number): number | undefined {
   const catalog = useCatalog();
   const states = useCardStates();
-  const newLeft = useNewCardsLeft(now);
+  const rules = useNewCardRules(now);
   const key = chapterIds.join('|');
   return useMemo(() => {
-    if (!states.data || !newLeft) return undefined;
+    if (!states.data || !rules) return undefined;
     const cardIds = catalog.cardsIn(key ? key.split('|') : []).map((c) => c.id);
-    return newCardsForToday({ cardIds, states: states.data, newLimit: newLeft, courseOf: (id) => catalog.card(id)?.courseId }).length;
-  }, [catalog, states.data, newLeft, key]);
+    return newCardsForToday({
+      cardIds,
+      states: states.data,
+      newLimit: rules.newLimit,
+      courseOf: (id) => catalog.card(id)?.courseId,
+      allowNew: rules.allowNew,
+    }).length;
+  }, [catalog, states.data, rules, key]);
+}
+
+/** How many never-seen cards of these chapters wait for their chapter to be marked read. */
+export function useCardsAwaitingRead(chapterIds: readonly string[]): number | undefined {
+  const catalog = useCatalog();
+  const states = useCardStates();
+  const progress = useChapterProgress();
+  const key = chapterIds.join('|');
+  return useMemo(() => {
+    if (!states.data || !progress.data) return undefined;
+    const read = progress.data;
+    return (key ? key.split('|') : [])
+      .filter((id) => read.get(id)?.completedAt == null)
+      .reduce((n, id) => n + (catalog.chapter(id)?.cardIds.filter((c) => !states.data.has(c)).length ?? 0), 0);
+  }, [catalog, states.data, progress.data, key]);
 }
 
 /** Due/new/total card counts for a set of chapters. */

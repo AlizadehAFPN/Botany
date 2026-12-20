@@ -14,7 +14,8 @@ import { haptics } from '@/lib/haptics';
 import { AppText, Button, EmptyState, Glyph, HeroCard, lowered, Pill, ProgressBar, Screen, SunDial, Surface, useLayout, useTheme } from '@/ui';
 
 import { questionMarkdown } from '../../../../packages/content-core/src/question';
-import { useScheduler } from '../hooks';
+import { scheduleBeforeExam } from '../deadline';
+import { useExamStartOfCard, useScheduler } from '../hooks';
 import { nextDueText } from '../labels';
 import { buildQueue, comesBackInSession, nextDueTime, requeue, type NewLimit, type SessionMode } from '../queue';
 import { RATINGS, type CardSchedule, type Rating } from '../scheduler';
@@ -38,11 +39,13 @@ export interface ReviewSessionProps {
   mode: SessionMode;
   /** Card states when the session starts; the session keeps its own copy afterwards. */
   initialStates: ReadonlyMap<string, CardSchedule>;
-  /** New cards still allowed today, per course (see useNewCardsLeft). */
+  /** New cards still allowed today, per course (see useNewCardRules). */
   newLimit: NewLimit;
+  /** Whether a never-seen card may come: its chapter is marked read (see useNewCardRules). */
+  allowNew: (cardId: string) => boolean;
 }
 
-export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSessionProps) {
+export function ReviewSession({ scope, mode, initialStates, newLimit, allowNew }: ReviewSessionProps) {
   const catalog = useCatalog();
   const db = useSQLiteContext();
   const theme = useTheme();
@@ -52,13 +55,14 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
   const invalidate = useInvalidateProgress();
   const scheduler = useScheduler();
   const canEdit = useCanEdit();
+  const examStartOfCard = useExamStartOfCard();
 
   const [session, setSession] = useState<SessionState>(() => {
     const now = Date.now();
     const cardIds = catalog.cardsIn(scopeChapterIds(catalog, scope)).map((c) => c.id);
     const nextDue = nextDueTime(cardIds, initialStates);
     return {
-      queue: buildQueue({ cardIds, states: initialStates, now, mode, newLimit, courseOf: (id) => catalog.card(id)?.courseId }),
+      queue: buildQueue({ cardIds, states: initialStates, now, mode, newLimit, allowNew, courseOf: (id) => catalog.card(id)?.courseId }),
       index: 0,
       revealed: false,
       states: new Map(initialStates),
@@ -86,7 +90,8 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
     // Through `timestamp()` rather than Date.now(): the compiler cannot tell that
     // scheduler.review is pure and would flag the time as leaking into render.
     const at = timestamp();
-    const next = scheduler.review(current, rating, at);
+    // FSRS's schedule, with the next review kept before the course's exam (deadline.ts).
+    const next = scheduleBeforeExam(cardId, scheduler.review(current, rating, at), examStartOfCard(cardId), at);
     // Free practice only brings a forgotten card back once; it never touches the schedule.
     const comesBack = mode === 'all' ? rating === 1 : comesBackInSession(next, at);
     if (rating === 1) haptics.impact();
@@ -157,7 +162,7 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
           mode === 'all' ? (
             <RatingBar practice onRate={rate} hint={t.review.practiceHint} />
           ) : (
-            <RatingBar preview={scheduler.preview(current, now)} now={now} onRate={rate} />
+            <RatingBar preview={previewBeforeExam(cardId, scheduler.preview(current, now), examStartOfCard(cardId), now)} now={now} onRate={rate} />
           )
         ) : (
           <Button label={t.review.showAnswer} size="lg" icon="eye" onPress={reveal} fullWidth />
@@ -188,6 +193,21 @@ export function ReviewSession({ scope, mode, initialStates, newLimit }: ReviewSe
       />
     </Screen>
   );
+}
+
+/** What each rating would give, as `rate` will store it: before the exam. */
+function previewBeforeExam(
+  cardId: string,
+  preview: Record<Rating, CardSchedule>,
+  examStart: number | null,
+  now: number,
+): Record<Rating, CardSchedule> {
+  return {
+    1: scheduleBeforeExam(cardId, preview[1], examStart, now),
+    2: scheduleBeforeExam(cardId, preview[2], examStart, now),
+    3: scheduleBeforeExam(cardId, preview[3], examStart, now),
+    4: scheduleBeforeExam(cardId, preview[4], examStart, now),
+  };
 }
 
 /** The end of a session: a full sun, and how the answers went. */
