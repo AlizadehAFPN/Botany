@@ -5,7 +5,6 @@ import { useCatalog } from '@/catalog/store';
 import { encodeScope } from '@/catalog/scope';
 import type { Course } from '@/catalog/types';
 import { useNow } from '@/db/queries';
-import { HeaderAskButton } from '@/features/ask/components/AskButton';
 import { useAskFocus } from '@/features/ask/focus';
 import { useExamStarts } from '@/features/flashcards/hooks';
 import { useBookOpening } from '@/features/library/components/BookOpening';
@@ -22,7 +21,7 @@ import { AppText, Columns, EmptyState, Icon, PressableScale, scaled, Screen, Sec
 /**
  * A course is a shelf: the volumes it is studied from stand on it (the professor's notes, the
  * books, the glossary; a course that is not split into books is one volume). A tap opens a
- * volume into its own page, with its chapters and its own review, and coming back closes it
+ * volume into its own page, with its chapters and its own review, and coming back puts it back
  * (BookOpening). Under the shelf, what covers the whole course: every volume's cards together.
  */
 export default function CourseScreen() {
@@ -47,8 +46,6 @@ export default function CourseScreen() {
   const art = courseArt(course);
   const tint = theme.dark ? art.onDark : art.onLight;
   const wide = layout.size === 'expanded';
-  // While a book is off the shelf its page covers the window: the bar's buttons would float on it.
-  const away = opening.awayId !== null;
 
   // With one volume, the volume is the course: its own page has these same actions.
   const together =
@@ -76,7 +73,7 @@ export default function CourseScreen() {
   return (
     <View style={styles.flex}>
       <Screen bottomInset width={wide ? 'wide' : 'reading'}>
-        <Stack.Screen options={{ title: '', headerBackVisible: !away, headerLeft: () => (away ? null : <HeaderAskButton />) }} />
+        <Stack.Screen options={{ title: '' }} />
         <Header course={course} volumes={volumes.length} now={now} />
         <Bookshelf course={course} volumes={volumes} now={now} opening={opening} />
         <Columns

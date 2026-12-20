@@ -107,7 +107,7 @@ function ShelfBook({ volume, glyph, unit, now, opening }: ShelfBookProps) {
   const away = opening.awayId === volume.id;
   return (
     <PressableScale
-      onPress={() => opening.open(volume, glyph, node.current)}
+      onPress={() => opening.open(volume, glyph, node.current, waiting)}
       pressedScale={0.96}
       accessibilityRole="button"
       accessibilityLabel={volume.title}
@@ -143,6 +143,9 @@ function ShelfLabel({ volume, width }: { volume: Volume; width: number }) {
   );
 }
 
+/** A book standing on the board throws its shadow down and to the side (the book taken off it keeps it at first). */
+export const SHELF_BOOK_SHADOW = '-5px 3px 12px rgba(0, 10, 5, 0.42), 0 1px 2px rgba(0, 10, 5, 0.4)';
+
 /** Room above the tallest book, and at each end of a board. */
 const TOP = 26;
 const SIDE = 10;
@@ -158,8 +161,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
   },
   slot: { flex: 1, alignItems: 'center' },
-  // A book standing on the board throws its shadow down and to the side.
-  standing: { boxShadow: '-5px 3px 12px rgba(0, 10, 5, 0.42), 0 1px 2px rgba(0, 10, 5, 0.4)' },
+  standing: { boxShadow: SHELF_BOOK_SHADOW },
   boardTop: { height: 9, marginHorizontal: -5, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   boardFront: { height: 7, marginHorizontal: -5, borderBottomLeftRadius: 4, borderBottomRightRadius: 4, boxShadow: '0 10px 18px rgba(0, 10, 5, 0.42)' },
   labels: { flexDirection: 'row', paddingHorizontal: SIDE, paddingTop: 10 },

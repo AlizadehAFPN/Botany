@@ -19,6 +19,7 @@ import { DATABASE_NAME, initDatabase } from '@/db/database';
 import { HeaderAskButton } from '@/features/ask/components/AskButton';
 import { refreshCatalog } from '@/features/content/load';
 import { BackdropProvider } from '@/features/backdrop/components/BackdropProvider';
+import { BookFlightHost, PAGE_FADE } from '@/features/library/components/BookOpening';
 import { LaunchIntro } from '@/features/intro/LaunchIntro';
 import { t } from '@/i18n/fa';
 import { features } from '@/lib/features';
@@ -129,8 +130,8 @@ function Navigation() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           {/* A sheet on a phone. On a tablet a sheet is a smaller window with a forest of its own inside the forest, so there it is a page. */}
           <Stack.Screen name="exam/new" options={{ presentation: layout.roomy ? 'card' : 'modal', title: t.builder.title }} />
-          {/* A book opens on the shelf's own screen (BookOpening); its page then fades in over the open book, and out again. */}
-          <Stack.Screen name="course/[courseId]/book/[bookId]" options={{ animation: 'fade' }} />
+          {/* A book is carried off its shelf to its page (BookOpening), which fades in over the scene it starts as, and out again. */}
+          <Stack.Screen name="course/[courseId]/book/[bookId]" options={{ animation: 'fade', animationDuration: PAGE_FADE }} />
           <Stack.Screen name="settings" options={{ title: t.settings.title }} />
           <Stack.Screen name="sync" options={{ title: t.sync.title }} />
           <Stack.Screen name="courses" options={{ title: t.courses.title }} />
@@ -144,6 +145,8 @@ function Navigation() {
             options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}
           />
         </Stack>
+        {/* Above every screen: a book carried between its shelf and its page. */}
+        <BookFlightHost />
       </BackdropProvider>
     </ThemeProvider>
   );
