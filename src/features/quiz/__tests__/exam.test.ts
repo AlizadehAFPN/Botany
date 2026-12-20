@@ -58,11 +58,11 @@ describe('buildExamItems', () => {
   });
 
   it('with a weak focus, mostly asks the weakest questions', () => {
-    // The course's two textbooks keep the pool near 260 cards, whatever other books add.
+    // The two textbooks keep growing as pages are added, so the number of badly known cards follows the pool (10 in 260).
     const plant = ['basics', 'rashed'].flatMap((id) => catalog.book('plant-anatomy-physiology', id)?.chapterIds ?? []);
     const pool = examPool(catalog, config({ chapterIds: plant, sources: { bank: false, cards: true } }));
-    // Ten cards are badly known; every other one is known well (at the lowest weight).
-    const weak = new Set(pool.cards.slice(0, 10).map((c) => c.id));
+    // About one card in 26 is badly known; every other one is known well (at the lowest weight).
+    const weak = new Set(pool.cards.slice(0, Math.round(pool.cards.length / 26)).map((c) => c.id));
     const weaknessOf = (id: string) => (weak.has(id) ? 1 : MIN_WEAKNESS);
     let hits = 0;
     for (let seed = 1; seed <= 20; seed++) {
@@ -75,7 +75,7 @@ describe('buildExamItems', () => {
       expect(new Set(items.map((i) => i.sourceId)).size).toBe(10);
       hits += items.filter((i) => weak.has(i.sourceId)).length;
     }
-    // At random only about 10 in 260 questions would be weak ones; weighted, most are.
+    // At random only about 1 question in 26 would be a weak one; weighted, most are.
     expect(pool.cards.length).toBeGreaterThan(100);
     expect(hits / 200).toBeGreaterThan(0.6);
   });

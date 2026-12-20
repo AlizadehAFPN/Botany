@@ -62,6 +62,14 @@ parts:
       - cytoplasm-ref2             # سیتوپلاسم
       - cell-wall-structure-ref2   # دیوارهٔ سلولی: ساختار و لایه‌ها
       - cell-wall-changes-ref2     # دیوارهٔ سلولی: بشره و تغییرات
+      - mitochondria-ref2          # میتوکندری‌ها (ص ۲۰–۲۱)
+      - plastids-ref2              # پلاستیدها (ص ۲۱–۲۳)
+      - dictyosome-ref2            # دیکتیوزوم‌ها / اجسام گلژی (ص ۲۳–۲۴)
+      - ribosome-er-ref2           # ریبوزوم‌ها و شبکهٔ آندوپلاسمی (ص ۲۵)
+      - microtubules-microbodies-ref2  # میکروتوبول‌ها و میکروبادی‌ها (ص ۲۵–۲۷)
+      - vacuole-crystals-ref2      # واکوئل و بلورها (ص ۲۷–۲۸)
+      - nucleus-ref2               # هسته (ص ۲۹)
+      - plasma-membrane-ref2       # غشاء پلاسمایی (ص ۳۰–۳۱)
   - title: "فصل ۱: معماری گیاه و سلول"
     book: &taiz
       id: taiz
