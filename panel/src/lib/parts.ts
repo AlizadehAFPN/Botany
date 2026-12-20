@@ -7,7 +7,8 @@ import type { PartSource } from "@core/compile";
 
 export type Group = PartSource;
 
-export const cloneGroups = (groups: Group[]): Group[] => groups.map((g) => ({ title: g.title, chapters: [...g.chapters] }));
+/** Keeps each group's book (the source it belongs to), which the panel does not edit. */
+export const cloneGroups = (groups: Group[]): Group[] => groups.map((g) => ({ ...g, chapters: [...g.chapters] }));
 
 /** The index of the group a chapter is in, or -1. */
 export const groupOf = (groups: Group[], localId: string) => groups.findIndex((g) => g.chapters.includes(localId));

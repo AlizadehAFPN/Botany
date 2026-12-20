@@ -8,9 +8,11 @@
  */
 import { compileMarkdown, hasImage, plainText } from './markdown';
 import { extnameKey, joinKey } from './paths';
+import type { BookFile } from './schema';
 import type {
   Chapter,
   Course,
+  CourseBook,
   CourseKind,
   CoursePart,
   FigureLabel,
@@ -123,6 +125,7 @@ export interface PartSource {
   title: string;
   /** Chapter local ids, in reading order. */
   chapters: string[];
+  book?: BookFile;
 }
 
 export interface CourseSource {
@@ -335,7 +338,7 @@ export function compileCourse(source: CourseSource, ctx: CompileContext): Compil
           chapterIds.push(chapter.id);
         }
       }
-      parts.push({ title: part.title, chapterIds });
+      parts.push(part.book ? { title: part.title, chapterIds, bookId: part.book.id } : { title: part.title, chapterIds });
     }
     for (const chapter of compiled) {
       if (!placed.has(chapter.localId)) {
@@ -346,9 +349,13 @@ export function compileCourse(source: CourseSource, ctx: CompileContext): Compil
     compiled.sort((a, b) => (position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity));
   }
 
+  const books = source.parts ? compileBooks(source.parts, parts, source.file, problems) : undefined;
+  const bookOfChapter = new Map(parts.flatMap((p) => (p.bookId ? p.chapterIds.map((id) => [id, p.bookId!] as const) : [])));
+
   const chapters: Chapter[] = compiled.map((ch, i) => {
     const { order: _order, sortName: _sortName, localId: _localId, ...chapter } = ch;
-    return { ...chapter, number: i + 1 };
+    const bookId = bookOfChapter.get(chapter.id);
+    return bookId ? { ...chapter, bookId, number: i + 1 } : { ...chapter, number: i + 1 };
   });
 
   const course: Course = {
@@ -361,7 +368,47 @@ export function compileCourse(source: CourseSource, ctx: CompileContext): Compil
     description: md(source.description, source.assetDir, source.file, 'description'),
     chapterIds: chapters.map((c) => c.id),
     parts,
+    ...(books ? { books } : {}),
   };
 
   return { course, chapters, cards, questions, figures, images };
+}
+
+/**
+ * The books of a course, from the `book` written on its parts: in order of first appearance,
+ * each with its parts and chapters. Either every part names a book or none does, and parts of
+ * one book carry the same description.
+ */
+function compileBooks(sourceParts: PartSource[], parts: CoursePart[], file: string, problems: Problems): CourseBook[] | undefined {
+  const named = sourceParts.filter((p) => p.book).length;
+  if (named === 0) return undefined;
+  if (named < sourceParts.length) {
+    for (const p of sourceParts) if (!p.book) problems.error(file, `parts: "${p.title}" names no book, but other parts do; every part needs one`);
+    return undefined;
+  }
+  const books = new Map<string, CourseBook>();
+  const described = new Map<string, string>();
+  sourceParts.forEach((p, index) => {
+    const { id, kind, title, subtitle, author, color } = p.book!;
+    const description = JSON.stringify({ kind, title, subtitle, author, color });
+    const book = books.get(id);
+    if (!book) {
+      books.set(id, {
+        id,
+        kind,
+        title,
+        ...(subtitle ? { subtitle } : {}),
+        ...(author ? { author } : {}),
+        ...(color ? { color } : {}),
+        partIndexes: [index],
+        chapterIds: [...parts[index].chapterIds],
+      });
+      described.set(id, description);
+      return;
+    }
+    if (described.get(id) !== description) problems.error(file, `parts: book "${id}" is described differently on "${p.title}"; use one description (a YAML anchor)`);
+    book.partIndexes.push(index);
+    book.chapterIds.push(...parts[index].chapterIds);
+  });
+  return [...books.values()];
 }

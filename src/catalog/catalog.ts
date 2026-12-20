@@ -8,7 +8,7 @@
  */
 import type { CourseSnapshot, SnapshotImage } from './snapshot';
 
-import type { Chapter, Course, CoursePart, FigureLabels, Flashcard, Question } from './types';
+import type { Chapter, Course, CourseBook, CoursePart, FigureLabels, Flashcard, Question } from './types';
 
 /** What an image component can show: a bundled image, or a file on the phone. */
 export type ImageSource = number | { uri: string };
@@ -110,6 +110,32 @@ export class Catalog {
       title: part.title,
       chapters: part.chapterIds.flatMap((id) => this.chapter(id) ?? []),
     }));
+  }
+
+  /** The course's books (its sources, shelf order); empty when the course is not split into books. */
+  booksOf(courseId: string): CourseBook[] {
+    return this.course(courseId)?.books ?? [];
+  }
+
+  book(courseId: string, bookId: string): CourseBook | undefined {
+    return this.booksOf(courseId).find((b) => b.id === bookId);
+  }
+
+  /** The book a chapter is in, if its course is split into books. */
+  bookOf(chapterId: string): CourseBook | undefined {
+    const chapter = this.chapter(chapterId);
+    return chapter?.bookId ? this.book(chapter.courseId, chapter.bookId) : undefined;
+  }
+
+  /** A book's chapters grouped by its parts, like partsOf for the whole course. */
+  bookPartsOf(courseId: string, bookId: string): { title: string; chapters: Chapter[] }[] {
+    const course = this.course(courseId);
+    const book = this.book(courseId, bookId);
+    if (!course || !book) return [];
+    return book.partIndexes.flatMap((i) => {
+      const part = course.parts[i];
+      return part ? [{ title: part.title, chapters: part.chapterIds.flatMap((id) => this.chapter(id) ?? []) }] : [];
+    });
   }
 
   /** The part a chapter belongs to, if its course is grouped. */

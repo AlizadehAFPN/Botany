@@ -25,11 +25,32 @@ const itemId = z.string().regex(ITEM_ID_RE, 'only letters, digits, "-" and "_" (
 const markdown = z.string().trim().min(1, 'must not be empty');
 const tags = z.array(z.string().trim().min(1)).default([]);
 
+/**
+ * One source a course is studied from, shown as its own volume on the course's shelf: the
+ * professor's notes (jozve), a book, or a glossary. Written on every part that belongs to it
+ * (a YAML anchor keeps it to one place: `book: &jozve {…}`, then `book: *jozve`).
+ */
+export const bookSchema = z.strictObject({
+  id: slug,
+  kind: z.enum(['jozve', 'book', 'glossary']),
+  title: z.string().trim().min(1),
+  subtitle: z.string().trim().optional(),
+  /** Who wrote it, e.g. the professor or the book's authors. */
+  author: z.string().trim().optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'must look like #8A5A3B')
+    .optional(),
+});
+export type BookFile = z.infer<typeof bookSchema>;
+
 /** A group of chapters, e.g. one chapter of the textbook the course follows. */
 export const partSchema = z.strictObject({
   title: z.string().trim().min(1),
   /** Chapter ids (the `id` in each chapter's summary.md front matter), in reading order. */
   chapters: z.array(slug).min(1, 'list at least one chapter'),
+  /** The source this part comes from. Either every part names one, or none does. */
+  book: bookSchema.optional(),
 });
 
 export const courseFileSchema = z.strictObject({

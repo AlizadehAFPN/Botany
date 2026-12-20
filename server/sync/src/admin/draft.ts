@@ -44,6 +44,7 @@ const MAX_MARKDOWN = 100_000;
 const CHUNK_BYTES = 1_000_000;
 const MAX_DRAFT_BYTES = 8_000_000;
 const KINDS = ['course', 'book'] as const;
+const BOOK_KINDS = ['jozve', 'book', 'glossary'] as const;
 const QUESTION_TYPES = ['choice', 'truefalse', 'open'] as const;
 
 // ── Rows ↔ draft shapes ──────────────────────────────────────────────────────
@@ -313,9 +314,26 @@ function readParts(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   const parts = list(v, 'parts', 200).map((p) => {
     const part = obj(p, 'parts');
-    return { title: str(part.title, 'parts.title', 300), chapters: list(part.chapters, 'parts.chapters', 500).map((c) => slug(c, 'parts.chapters')) };
+    const title = str(part.title, 'parts.title', 300);
+    const chapters = list(part.chapters, 'parts.chapters', 500).map((c) => slug(c, 'parts.chapters'));
+    return part.book === undefined || part.book === null ? { title, chapters } : { title, chapters, book: readBook(part.book) };
   });
   return parts.length ? JSON.stringify(parts) : null;
+}
+
+/** The source a part comes from (see bookSchema in content-core); unset fields are left out. */
+function readBook(v: unknown): Record<string, string> {
+  const b = obj(v, 'parts.book');
+  const book: Record<string, string> = {
+    id: slug(b.id, 'parts.book.id'),
+    kind: oneOf(b.kind, 'parts.book.kind', BOOK_KINDS),
+    title: str(b.title, 'parts.book.title', 300),
+  };
+  for (const field of ['subtitle', 'author', 'color'] as const) {
+    const value = optStr(b[field], `parts.book.${field}`, 300);
+    if (value) book[field] = value;
+  }
+  return book;
 }
 
 /** POST /admin/v1/courses { id, title, … } → the new course. */

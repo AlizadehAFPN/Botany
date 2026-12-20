@@ -83,6 +83,28 @@ export type CourseKind = 'course' | 'book';
 export interface CoursePart {
   title: string;
   chapterIds: string[];
+  /** The book (source) this part belongs to, when the course is split into books. */
+  bookId?: string;
+}
+
+export type BookKind = 'jozve' | 'book' | 'glossary';
+
+/**
+ * One source of a course, shown as its own volume on the course's shelf: the professor's
+ * notes (jozve), a book, or the glossary. It has its own chapters, and so its own learning and
+ * review. An optional field: content without books reads the same as before.
+ */
+export interface CourseBook {
+  id: string;
+  kind: BookKind;
+  title: string;
+  subtitle?: string;
+  author?: string;
+  color?: string;
+  /** Indexes into the course's `parts`, in order. */
+  partIndexes: number[];
+  /** Its chapters in reading order. */
+  chapterIds: string[];
 }
 
 export interface Course {
@@ -99,6 +121,8 @@ export interface Course {
   chapterIds: string[];
   /** Grouping of the chapters; empty when the course is not grouped. */
   parts: CoursePart[];
+  /** The course's sources, in shelf order; absent when the course is not split into books. */
+  books?: CourseBook[];
 }
 
 export interface Chapter {
@@ -109,6 +133,8 @@ export interface Chapter {
   number: number;
   /** The book's own number for this section, e.g. "۲-۲-۱". */
   section?: string;
+  /** The course book (source) this chapter is in, when the course is split into books. */
+  bookId?: string;
   summary: RichText;
   cardIds: string[];
   questionIds: string[];
